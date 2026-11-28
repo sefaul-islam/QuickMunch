@@ -21,7 +21,7 @@ spring:
             - id: restaurant-service
               uri: http://localhost:8082
               predicates:
-                - Path=/api/restaurants/**
+                - Path=/api/restaurants/**,/api/restaurant-applications/**,/api/admin/restaurant-applications/**
 
             # Order Service
             - id: order-service
