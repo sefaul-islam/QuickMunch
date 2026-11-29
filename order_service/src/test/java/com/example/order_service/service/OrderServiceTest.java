@@ -21,6 +21,7 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -174,5 +175,65 @@ class OrderServiceTest {
                 () -> orderService.createOrder("kc-user-1", "user@example.com", sampleCreateOrderDto()));
 
         verifyNoInteractions(orderPersistenceService, orderEventPublisher);
+    }
+
+    @Test
+    void getOrdersByRestaurant_returnsOrdersForOwnerAndRejectsNonOwner() {
+        when(restaurantServiceClient.getRestaurant(10L))
+                .thenReturn(new RestaurantDTO(10L, "owner-1", "Bistro", true, true));
+
+        Order order = Order.builder()
+                .id(55L)
+                .orderNumber("QM-99")
+                .userId("customer-1")
+                .restaurantId(10L)
+                .status(OrderStatus.PENDING)
+                .paymentStatus(PaymentStatus.PENDING)
+                .subtotal(new BigDecimal("15.00"))
+                .deliveryFee(new BigDecimal("2.99"))
+                .totalAmount(new BigDecimal("17.99"))
+                .items(List.of())
+                .build();
+        when(orderRepository.findByRestaurantIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(order));
+
+        List<OrderConfirmationResponse> ownerOrders = orderService.getOrdersByRestaurant(10L, "owner-1", false);
+        assertEquals(1, ownerOrders.size());
+        assertEquals("QM-99", ownerOrders.get(0).orderNumber());
+
+        assertThrows(AccessDeniedException.class,
+                () -> orderService.getOrdersByRestaurant(10L, "other-owner", false));
+    }
+
+    @Test
+    void updateOrderStatus_validTransitionByOwnerUpdatesStatusAndPublishesEvent() {
+        Order order = Order.builder()
+                .id(55L)
+                .orderNumber("QM-99")
+                .userId("customer-1")
+                .restaurantId(10L)
+                .status(OrderStatus.PENDING)
+                .paymentStatus(PaymentStatus.PENDING)
+                .subtotal(new BigDecimal("15.00"))
+                .deliveryFee(new BigDecimal("2.99"))
+                .totalAmount(new BigDecimal("17.99"))
+                .items(List.of())
+                .build();
+
+        when(orderRepository.findWithItemsById(55L)).thenReturn(Optional.of(order));
+        when(restaurantServiceClient.getRestaurant(10L))
+                .thenReturn(new RestaurantDTO(10L, "owner-1", "Bistro", true, true));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userServiceClient.getUserByKeycloakId("customer-1"))
+                .thenReturn(new UserResponseDTO(2L, "customer-1", "customer@example.com"));
+
+        OrderConfirmationResponse updated = orderService.updateOrderStatus(
+                55L,
+                new OrderStatusUpdateDTO(OrderStatus.CONFIRMED),
+                "owner-1",
+                false
+        );
+
+        assertEquals(OrderStatus.CONFIRMED, updated.status());
+        verify(orderEventPublisher).publishOrderStatusUpdated(order, "customer@example.com");
     }
 }

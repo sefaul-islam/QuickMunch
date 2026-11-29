@@ -2,11 +2,13 @@ package com.example.order_service.controller;
 
 import com.example.order_service.dto.CreateOrderDTO;
 import com.example.order_service.dto.OrderConfirmationResponse;
+import com.example.order_service.dto.OrderStatusUpdateDTO;
 import com.example.order_service.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -56,31 +58,28 @@ public class OrderController {
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(orderService.getOrdersByUser(jwt.getSubject()));
     }
-//
-//    @GetMapping("/restaurant/{restaurantId}")
-//    public ResponseEntity<List<OrderConfirmationResponse>> getOrdersByRestaurant(
-//            @PathVariable Long restaurantId) {
-//        return ResponseEntity.ok(orderService.getOrdersByRestaurant(restaurantId));
-//    }
-//
-//    @PatchMapping("/{orderId}/status")
-//    public ResponseEntity<OrderConfirmationResponse> updateOrderStatus(
-//            @PathVariable Long orderId,
-//            @Valid @RequestBody OrderStatusUpdateDTO dto,
-//            Authentication authentication) {
-//        AuthenticatedUser  user = (AuthenticatedUser) authentication.getPrincipal();
-//        Long userId = user.userId();
-//        String email = user.email();
-//        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, email,dto, userId));
-//    }
-//
-//    @PatchMapping("/{orderId}/cancel")
-//    public ResponseEntity<OrderConfirmationResponse> cancelOrder(
-//            @PathVariable Long orderId,
-//            Authentication authentication) {
-//        AuthenticatedUser  user = (AuthenticatedUser) authentication.getPrincipal();
-//        Long userId = user.userId();
-//        String email = user.email();
-//        return ResponseEntity.ok(orderService.cancelOrder(orderId,email,userId));
-//    }
+
+    @GetMapping("/restaurant/{restaurantId}")
+    public ResponseEntity<List<OrderConfirmationResponse>> getOrdersByRestaurant(
+            @PathVariable Long restaurantId,
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
+        boolean isAdmin = hasAdminAuthority(authentication);
+        return ResponseEntity.ok(orderService.getOrdersByRestaurant(restaurantId, jwt.getSubject(), isAdmin));
+    }
+
+    @PatchMapping("/{orderId}/status")
+    public ResponseEntity<OrderConfirmationResponse> updateOrderStatus(
+            @PathVariable Long orderId,
+            @Valid @RequestBody OrderStatusUpdateDTO dto,
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
+        boolean isAdmin = hasAdminAuthority(authentication);
+        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, dto, jwt.getSubject(), isAdmin));
+    }
+
+    private boolean hasAdminAuthority(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
 }

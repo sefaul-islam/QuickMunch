@@ -31,10 +31,28 @@ export const API_ENDPOINTS = {
     UPLOAD_URL: (restaurantId: string | number) =>
       `/api/restaurants/${encodeURIComponent(String(restaurantId))}/images/upload-url`,
   },
+  RESTAURANT_APPLICATIONS: {
+    BASE: '/api/restaurant-applications',
+    ME: '/api/restaurant-applications/me',
+    LOGO_UPLOAD_URL: '/api/restaurant-applications/logo/upload-url',
+  },
+  ADMIN_RESTAURANT_APPLICATIONS: {
+    BASE: '/api/admin/restaurant-applications',
+    BY_ID: (id: string | number) =>
+      `/api/admin/restaurant-applications/${encodeURIComponent(String(id))}`,
+    REVIEW: (id: string | number) =>
+      `/api/admin/restaurant-applications/${encodeURIComponent(String(id))}/review`,
+    STATUS: (id: string | number) =>
+      `/api/admin/restaurant-applications/${encodeURIComponent(String(id))}/status`,
+    RECONCILE_ROLE: (id: string | number) =>
+      `/api/admin/restaurant-applications/${encodeURIComponent(String(id))}/reconcile-role`,
+  },
   ORDERS: {
     BASE: '/api/orders',
     BY_ID: (id: string | number) => `/api/orders/${encodeURIComponent(String(id))}`,
     MY: '/api/orders/my',
+    BY_RESTAURANT: (restaurantId: string | number) =>
+      `/api/orders/restaurant/${encodeURIComponent(String(restaurantId))}`,
     CANCEL: (id: string | number) => `/api/orders/${encodeURIComponent(String(id))}/cancel`,
     STATUS: (id: string | number) => `/api/orders/${encodeURIComponent(String(id))}/status`,
     CART: {

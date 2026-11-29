@@ -3,7 +3,11 @@ import { ordersApi } from '../../api/orders';
 import { ApiError } from '../../api/apiError';
 import { queryKeys } from './queryKeys';
 import { useAuth } from '../useAuth';
-import type { CreateOrderRequest, OrderConfirmationResponse } from '../../api/types/order';
+import type {
+  CreateOrderRequest,
+  OrderConfirmationResponse,
+  OrderStatus,
+} from '../../api/types/order';
 
 export function useMyOrdersQuery() {
   const { isAuthenticated, user } = useAuth();
@@ -36,5 +40,41 @@ export function useOrderDetailQuery(orderId?: number | string | null) {
     queryKey: queryKeys.orders.detail(orderId ?? ''),
     queryFn: () => ordersApi.getOrder(orderId!),
     enabled: isAuthenticated && Boolean(orderId),
+  });
+}
+
+export function useRestaurantOrdersQuery(restaurantId?: number | string | null) {
+  const { isAuthenticated } = useAuth();
+
+  return useQuery<OrderConfirmationResponse[], ApiError>({
+    queryKey: queryKeys.orders.list({
+      scope: 'restaurant',
+      restaurantId: restaurantId ? String(restaurantId) : '',
+    }),
+    queryFn: () => ordersApi.getRestaurantOrders(restaurantId!),
+    enabled: isAuthenticated && Boolean(restaurantId),
+    staleTime: 15000,
+  });
+}
+
+export function useUpdateOrderStatusMutation(restaurantId?: number | string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    OrderConfirmationResponse,
+    ApiError,
+    { orderId: number | string; status: OrderStatus }
+  >({
+    mutationFn: ({ orderId, status }) => ordersApi.updateOrderStatus(orderId, status),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.orders.detail(updated.id), updated);
+      if (restaurantId) {
+        queryClient.setQueryData<OrderConfirmationResponse[]>(
+          queryKeys.orders.list({ scope: 'restaurant', restaurantId: String(restaurantId) }),
+          (prev) => (prev ? prev.map((o) => (o.id === updated.id ? updated : o)) : prev),
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.all() });
+    },
   });
 }

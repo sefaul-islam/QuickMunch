@@ -2,3 +2,8 @@ target/
 *.jar
 *.class
 .env
+.env.*
+.git/
+.idea/
+*.iml
+src/test/

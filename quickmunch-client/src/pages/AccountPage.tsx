@@ -10,15 +10,22 @@ import {
   ChevronRight,
   ArrowRight,
   Sparkles,
+  Store,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../context/CartContext';
 import { Button } from '../components/ui/Button';
+import { useMyRestaurantApplicationQuery } from '../hooks/queries/useRestaurantApplicationQueries';
+import { ApplicationStatusBadge } from '../components/restaurant/ApplicationStatusBadge';
 
 export const AccountPage: React.FC = () => {
-  const { user, logout, roles } = useAuth();
+  const { user, logout, roles, isAuthenticated, appRoles } = useAuth();
   const { currentAddress, showToast } = useCart();
   const navigate = useNavigate();
+  const isCustomer = appRoles.includes('CUSTOMER');
+  const { data: myApplication } = useMyRestaurantApplicationQuery(
+    isAuthenticated && isCustomer
+  );
 
   const handleLogout = async () => {
     showToast('Logged out of QuickMunch');
@@ -204,6 +211,39 @@ export const AccountPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Restaurant Partnership Card (for Customers) */}
+          {isCustomer && (
+            <div className="p-5 bg-white rounded-2xl border border-cream-border shadow-warm-sm space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-primary">
+                  <Store size={17} />
+                  <h3 className="font-serif text-base font-bold text-charcoal">
+                    Restaurant Partnership
+                  </h3>
+                </div>
+                {myApplication && <ApplicationStatusBadge status={myApplication.status} />}
+              </div>
+              <p className="text-xs text-charcoal-muted leading-relaxed">
+                {myApplication
+                  ? `Application for ${myApplication.restaurantName} is ${myApplication.status.replace('_', ' ')}.`
+                  : 'Apply to list your kitchen and receive delivery orders on QuickMunch.'}
+              </p>
+              <Link
+                to={
+                  myApplication
+                    ? '/restaurant-application/status'
+                    : '/become-a-restaurant-owner'
+                }
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-sage text-primary hover:bg-sage-dark/40 text-xs font-semibold transition-colors"
+              >
+                <span>
+                  {myApplication ? 'Check Application Status' : 'Become a Restaurant Owner'}
+                </span>
+                <ArrowRight size={13} />
+              </Link>
+            </div>
+          )}
 
           {/* Direct Kitchen Discovery Promo Card */}
           <div className="p-5 bg-primary text-cream rounded-2xl shadow-editorial space-y-3">

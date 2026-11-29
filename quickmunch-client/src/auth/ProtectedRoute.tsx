@@ -2,15 +2,20 @@ import React, { useEffect, useRef } from 'react';
 import { useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { ShieldCheck } from 'lucide-react';
-import type { AppRole } from './jwt';
+import { hasAdminRole, type AppRole } from './jwt';
 
 export interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: AppRole | AppRole[];
+  requireAdmin?: boolean;
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
-  const { isAuthenticated, isLoading, isLoggingOut, login, appRoles, activeRole } = useAuth();
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
+  children,
+  requiredRole,
+  requireAdmin = false,
+}) => {
+  const { isAuthenticated, isLoading, isLoggingOut, login, roles, appRoles, activeRole } = useAuth();
   const location = useLocation();
   const loginTriggeredRef = useRef(false);
 
@@ -76,7 +81,22 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     );
   }
 
-  // Authenticated state: verify role permissions if requiredRole specified
+  // Authenticated state: verify admin privileges or operational role permissions
+  if (requireAdmin) {
+    if (!hasAdminRole(roles || [])) {
+      return (
+        <Navigate
+          to="/unauthorized"
+          replace
+          state={{
+            from: location.pathname + location.search,
+            reason: 'MISSING_ADMIN_PERMISSION',
+          }}
+        />
+      );
+    }
+  }
+
   const safeAppRoles = appRoles || [];
 
   if (requiredRole) {

@@ -1,0 +1,57 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:restaurant_test_db;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  cache:
+    type: simple
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/quickmunch
+
+rabbitmq:
+  exchange:
+    restaurant: restaurant.exchange
+  queue:
+    application-submitted: restaurant-application-submitted
+    application-approved: restaurant-application-approved
+    application-rejected: restaurant-application-rejected
+  routing-key:
+    application-submitted: restaurant.application.submitted
+    application-approved: restaurant.application.approved
+    application-rejected: restaurant.application.rejected
+
+keycloak:
+  admin:
+    enabled: false
+    server-url: http://localhost:8180
+    realm: quickmunch
+    client-id: restaurant-service
+    client-secret: test-secret
+    restaurant-owner-role: RESTAURANT_OWNER
+
+scheduling:
+  enabled: false
+
+user-service:
+  base-url: http://localhost:8081
+
+aws:
+  s3:
+    bucket: test-quickmunch-bucket
+    region: ap-south-1

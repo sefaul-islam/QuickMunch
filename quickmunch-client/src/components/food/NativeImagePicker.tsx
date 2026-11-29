@@ -10,6 +10,7 @@ import {
   makeImgErrorHandler,
 } from '../../lib/imageUtils';
 import { restaurantsApi } from '../../api/restaurants';
+import type { UploadUrlResponse } from '../../api/types/restaurant';
 
 export interface NativeImagePickerProps {
   id?: string;
@@ -18,6 +19,8 @@ export interface NativeImagePickerProps {
   value?: string;
   onChange: (value: string, file?: File) => void;
   restaurantId?: number | string;
+  onRequestUploadUrl?: (file: File) => Promise<UploadUrlResponse>;
+  allowManualUrl?: boolean;
   fallbackImage?: string;
   disabled?: boolean;
 }
@@ -29,6 +32,8 @@ export const NativeImagePicker: React.FC<NativeImagePickerProps> = ({
   value = '',
   onChange,
   restaurantId,
+  onRequestUploadUrl,
+  allowManualUrl = true,
   fallbackImage = FALLBACK_RESTAURANT_IMAGE,
   disabled = false,
 }) => {
@@ -80,13 +85,15 @@ export const NativeImagePicker: React.FC<NativeImagePickerProps> = ({
     setSelectedFile(file);
     setPreviewUrl(objectUrl);
 
-    // If restaurantId is known, auto-upload to S3 right away
-    if (restaurantId) {
+    // Auto-upload to S3 right away if custom presign requester or restaurantId is provided
+    if (onRequestUploadUrl || restaurantId) {
       try {
         setIsUploading(true);
         setUploadProgress(10);
 
-        const presigned = await restaurantsApi.getUploadUrl(restaurantId, file.name, file.type);
+        const presigned = onRequestUploadUrl
+          ? await onRequestUploadUrl(file)
+          : await restaurantsApi.getUploadUrl(restaurantId!, file.name, file.type);
         setUploadProgress(30);
 
         await restaurantsApi.uploadFileToS3(presigned.uploadUrl, file, (percent) => {
@@ -168,14 +175,16 @@ export const NativeImagePicker: React.FC<NativeImagePickerProps> = ({
         <label className="block text-xs font-semibold text-charcoal">
           {label}
         </label>
-        <button
-          type="button"
-          onClick={() => setShowUrlFallback(!showUrlFallback)}
-          className="text-[11px] text-charcoal-muted hover:text-primary transition-colors flex items-center gap-1 cursor-pointer"
-        >
-          <LinkIcon size={11} />
-          <span>{showUrlFallback ? 'Upload from device' : 'Or enter URL'}</span>
-        </button>
+        {allowManualUrl && (
+          <button
+            type="button"
+            onClick={() => setShowUrlFallback(!showUrlFallback)}
+            className="text-[11px] text-charcoal-muted hover:text-primary transition-colors flex items-center gap-1 cursor-pointer"
+          >
+            <LinkIcon size={11} />
+            <span>{showUrlFallback ? 'Upload from device' : 'Or enter URL'}</span>
+          </button>
+        )}
       </div>
 
       {/* Visually hidden native file input */}
@@ -252,7 +261,6 @@ export const NativeImagePicker: React.FC<NativeImagePickerProps> = ({
                   htmlFor={id}
                   onClick={(e) => {
                     e.stopPropagation();
-                    triggerNativeFilePicker();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-cream-card hover:bg-cream-surface text-charcoal font-semibold text-xs rounded-lg border border-cream-border shadow-warm-sm transition-all cursor-pointer mt-1"
                 >
@@ -295,7 +303,7 @@ export const NativeImagePicker: React.FC<NativeImagePickerProps> = ({
                   <p className="text-[11px] text-charcoal-muted">
                     {selectedFile
                       ? formatFileSize(selectedFile.size)
-                      : value.startsWith('restaurants/')
+                      : value.startsWith('restaurants/') || value.startsWith('restaurant-applications/')
                         ? 'Saved in cloud storage'
                         : 'Active image'}
                   </p>

@@ -36,4 +36,16 @@ export const queryKeys = {
     details: () => [...queryKeys.orders.all(), 'detail'] as const,
     detail: (id: string | number) => [...queryKeys.orders.details(), String(id)] as const,
   },
+
+  restaurantApplications: {
+    all: () => [...queryKeys.all, 'restaurant-applications'] as const,
+    me: (userId?: string) =>
+      [...queryKeys.restaurantApplications.all(), 'me', userId ?? 'current'] as const,
+    adminLists: () => [...queryKeys.restaurantApplications.all(), 'admin-list'] as const,
+    adminList: (filters?: Record<string, unknown>) =>
+      [...queryKeys.restaurantApplications.adminLists(), filters ?? {}] as const,
+    adminDetails: () => [...queryKeys.restaurantApplications.all(), 'admin-detail'] as const,
+    adminDetail: (id: string | number) =>
+      [...queryKeys.restaurantApplications.adminDetails(), String(id)] as const,
+  },
 } as const;

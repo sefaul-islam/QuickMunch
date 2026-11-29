@@ -5,6 +5,7 @@ import type {
   CartResponse,
   CreateOrderRequest,
   OrderConfirmationResponse,
+  OrderStatus,
   UpdateCartItemRequest,
 } from './types/order';
 
@@ -57,6 +58,26 @@ export const ordersApi = {
   getOrder: async (orderId: number | string): Promise<OrderConfirmationResponse> => {
     const response = await apiClient.get<OrderConfirmationResponse>(
       API_ENDPOINTS.ORDERS.BY_ID(orderId),
+    );
+    return response.data;
+  },
+
+  getRestaurantOrders: async (
+    restaurantId: number | string,
+  ): Promise<OrderConfirmationResponse[]> => {
+    const response = await apiClient.get<OrderConfirmationResponse[]>(
+      API_ENDPOINTS.ORDERS.BY_RESTAURANT(restaurantId),
+    );
+    return response.data;
+  },
+
+  updateOrderStatus: async (
+    orderId: number | string,
+    status: OrderStatus,
+  ): Promise<OrderConfirmationResponse> => {
+    const response = await apiClient.patch<OrderConfirmationResponse>(
+      API_ENDPOINTS.ORDERS.STATUS(orderId),
+      { status },
     );
     return response.data;
   },

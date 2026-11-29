@@ -45,4 +45,5 @@ export const queryClient = new QueryClient({
 export function clearUserServerCache(): void {
   queryClient.removeQueries({ queryKey: queryKeys.users.all() });
   queryClient.removeQueries({ queryKey: queryKeys.orders.all() });
+  queryClient.removeQueries({ queryKey: queryKeys.restaurantApplications.all() });
 }

@@ -1,8 +1,10 @@
 package com.example.restaurant_service.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,7 +23,8 @@ public class GlobalExceptionHandler {
             RestaurantNotFoundException.class,
             FoodItemNotFoundException.class,
             CategoryNotFoundException.class,
-            UserNotFoundException.class
+            UserNotFoundException.class,
+            ApplicationNotFoundException.class
     })
     public ResponseEntity<Map<String, Object>> handleNotFound(RuntimeException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
@@ -30,22 +33,42 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             DuplicateCategoryException.class,
             CategoryInUseException.class,
-            RestaurantHasDependentsException.class
+            RestaurantHasDependentsException.class,
+            DuplicateActiveApplicationException.class,
+            ApplicationAlreadyApprovedException.class,
+            InvalidApplicationStateException.class,
+            ObjectOptimisticLockingFailureException.class,
+            DataIntegrityViolationException.class
     })
     public ResponseEntity<Map<String, Object>> handleConflict(RuntimeException ex) {
-        return buildResponse(HttpStatus.CONFLICT, ex.getMessage());
+        String message = (ex instanceof ObjectOptimisticLockingFailureException)
+                ? "Application was modified concurrently; please refresh and retry"
+                : ex.getMessage();
+        return buildResponse(HttpStatus.CONFLICT, message);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> handleIllegalArgument(
-            IllegalArgumentException ex) {
+    @ExceptionHandler({
+            IllegalArgumentException.class,
+            MissingRejectionReasonException.class
+    })
+    public ResponseEntity<Map<String, Object>> handleBadRequest(RuntimeException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(KeycloakRoleAssignmentException.class)
+    public ResponseEntity<Map<String, Object>> handleKeycloakFailure(KeycloakRoleAssignmentException ex) {
+        return buildResponse(HttpStatus.BAD_GATEWAY, ex.getMessage());
     }
 
     @ExceptionHandler(RestaurantOwnershipException.class)
     public ResponseEntity<Map<String, Object>> handleForbidden(
             RestaurantOwnershipException ex) {
         return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        return buildResponse(HttpStatus.FORBIDDEN, "Access denied");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -75,11 +98,6 @@ public class GlobalExceptionHandler {
         log.error("Unexpected error occurred", ex);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred");
-    }
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<?> handleAccessDenied(AccessDeniedException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body("Access denied");
     }
 
     private ResponseEntity<Map<String, Object>> buildResponse(

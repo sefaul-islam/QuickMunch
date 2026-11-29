@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { MapPin, UtensilsCrossed, Home, ShieldCheck, ChevronRight, User, LogOut, LayoutDashboard, Repeat } from 'lucide-react';
+import { MapPin, UtensilsCrossed, Home, ShieldCheck, ChevronRight, User, LogOut, LayoutDashboard, Repeat, Store, Shield } from 'lucide-react';
 import type { DeliveryAddress } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../hooks/useAuth';
-import { APP_ROLES } from '../../auth/jwt';
+import { APP_ROLES, hasAdminRole } from '../../auth/jwt';
 
 export interface MobileNavProps {
   isOpen: boolean;
@@ -24,7 +24,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
   const cart = useCart();
-  const { isAuthenticated, user, login, logout, appRoles, activeRole } = useAuth();
+  const { isAuthenticated, user, login, logout, roles, appRoles, activeRole } = useAuth();
+  const isAdmin = hasAdminRole(roles || []);
 
   const currentAddress = controlledAddress ?? cart.currentAddress;
   const onOpenLocationModal = controlledOpenLocationModal ?? (() => cart.setIsLocationModalOpen(true));
@@ -210,6 +211,42 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                     <div className="flex items-center gap-3">
                       <Repeat size={18} className="text-terracotta" />
                       <span>Switch Active Role</span>
+                    </div>
+                    <ChevronRight size={14} className="text-charcoal-muted" />
+                  </Link>
+                )}
+
+                {appRoles.includes('CUSTOMER') && (
+                  <Link
+                    to={
+                      appRoles.includes('RESTAURANT_OWNER')
+                        ? '/restaurant-application/status'
+                        : '/become-a-restaurant-owner'
+                    }
+                    onClick={() => onClose()}
+                    className="w-full flex items-center justify-between p-3.5 rounded-lg text-sm font-medium text-charcoal hover:bg-cream-surface transition-colors cursor-pointer text-left min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Store size={18} className="text-primary" />
+                      <span>
+                        {appRoles.includes('RESTAURANT_OWNER')
+                          ? 'Application Status'
+                          : 'Become a Restaurant Owner'}
+                      </span>
+                    </div>
+                    <ChevronRight size={14} className="text-charcoal-muted" />
+                  </Link>
+                )}
+
+                {isAdmin && (
+                  <Link
+                    to="/admin/restaurant-applications"
+                    onClick={() => onClose()}
+                    className="w-full flex items-center justify-between p-3.5 rounded-lg text-sm font-medium text-charcoal hover:bg-cream-surface transition-colors cursor-pointer text-left min-h-[48px]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Shield size={18} className="text-primary" />
+                      <span>Review Applications</span>
                     </div>
                     <ChevronRight size={14} className="text-charcoal-muted" />
                   </Link>

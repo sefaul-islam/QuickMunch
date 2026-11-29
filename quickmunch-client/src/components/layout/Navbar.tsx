@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ShoppingBag, MapPin, ChevronDown, Search, Menu, X, User, UtensilsCrossed, LogOut, LayoutDashboard, Repeat } from 'lucide-react';
+import { ShoppingBag, MapPin, ChevronDown, Search, Menu, X, User, UtensilsCrossed, LogOut, LayoutDashboard, Repeat, Store, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { DeliveryAddress, CartItem } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../hooks/useAuth';
-import { APP_ROLES } from '../../auth/jwt';
+import { APP_ROLES, hasAdminRole } from '../../auth/jwt';
 
 export interface NavbarProps {
   currentAddress?: DeliveryAddress | null;
@@ -33,7 +33,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const cartContext = useCart();
-  const { isAuthenticated, user, login, logout, appRoles, activeRole } = useAuth();
+  const { isAuthenticated, user, login, logout, roles, appRoles, activeRole } = useAuth();
+  const isAdmin = hasAdminRole(roles || []);
 
   // Resolve controlled props vs context
   const currentAddress = controlledAddress ?? cartContext.currentAddress;
@@ -271,6 +272,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <Repeat size={13} className="text-terracotta" />
                       <span>Switch Active Role</span>
+                    </Link>
+                  )}
+
+                  {appRoles.includes('CUSTOMER') && (
+                    <Link
+                      to={
+                        appRoles.includes('RESTAURANT_OWNER')
+                          ? '/restaurant-application/status'
+                          : '/become-a-restaurant-owner'
+                      }
+                      className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-charcoal hover:bg-cream-surface transition-colors font-medium"
+                    >
+                      <Store size={13} className="text-primary" />
+                      <span>
+                        {appRoles.includes('RESTAURANT_OWNER')
+                          ? 'Application Status'
+                          : 'Become a Restaurant Owner'}
+                      </span>
+                    </Link>
+                  )}
+
+                  {isAdmin && (
+                    <Link
+                      to="/admin/restaurant-applications"
+                      className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-charcoal hover:bg-cream-surface transition-colors font-medium"
+                    >
+                      <Shield size={13} className="text-primary" />
+                      <span>Review Applications</span>
                     </Link>
                   )}
 

@@ -3,30 +3,66 @@ spring:
     name: restaurant_service
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      timeout: ${REDIS_TIMEOUT:2000}
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:quickmunch_restaurants}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      minimum-idle: ${DB_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:30000}
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+      maximum-lifetime: ${DB_MAX_LIFETIME:1800000}
   jpa:
     hibernate:
-     ddl-auto: update
-    show-sql: true
+      ddl-auto: validate
+    show-sql: false
     properties:
-     hibernate:
-      format_sql: true
+      hibernate:
+        format_sql: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
 
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/quickmunch}
-          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/quickmunch/protocol/openid-connect/certs}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+
+rabbitmq:
+  exchange:
+    restaurant: restaurant.exchange
+  queue:
+    application-submitted: restaurant-application-submitted
+    application-approved: restaurant-application-approved
+    application-rejected: restaurant-application-rejected
+  routing-key:
+    application-submitted: restaurant.application.submitted
+    application-approved: restaurant.application.approved
+    application-rejected: restaurant.application.rejected
+
+keycloak:
+  admin:
+    enabled: ${KEYCLOAK_ADMIN_ENABLED}
+    server-url: ${KEYCLOAK_SERVER_URL}
+    realm: ${KEYCLOAK_REALM}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+    restaurant-owner-role: ${KEYCLOAK_RESTAURANT_OWNER_ROLE}
+
+outbox:
+  relay-interval-ms: ${OUTBOX_RELAY_INTERVAL_MS:30000}
 
 user-service:
-  base-url: ${USER_SERVICE_URL:http://localhost:8081}
+  base-url: ${USER_SERVICE_URL}
 management:
   endpoints:
     web:
@@ -35,9 +71,9 @@ management:
 server:
   port: 8082
   error:
-    include-message: always
+    include-message: never
 
 aws:
   s3:
-    bucket: quickmunch-assets-prod
-    region: ap-south-1
+    bucket: ${AWS_S3_BUCKET}
+    region: ${AWS_S3_REGION}

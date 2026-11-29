@@ -11,9 +11,12 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Store,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useMyOrdersQuery, useOrderDetailQuery } from '../hooks/queries/useOrderQueries';
+import { useMyRestaurantApplicationQuery } from '../hooks/queries/useRestaurantApplicationQueries';
+import { ApplicationStatusBadge } from '../components/restaurant/ApplicationStatusBadge';
 import type { OrderConfirmationResponse, OrderStatus } from '../api/types/order';
 
 const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
@@ -296,8 +299,58 @@ export const CustomerDashboardPage: React.FC = () => {
               <ArrowRight size={13} />
             </Link>
           </div>
+
+          <PartnerApplicationCard />
         </div>
       </div>
+    </div>
+  );
+};
+
+const PartnerApplicationCard: React.FC = () => {
+  const { isAuthenticated } = useAuth();
+  const { data: application, isLoading } = useMyRestaurantApplicationQuery(isAuthenticated);
+
+  return (
+    <div className="bg-white rounded-2xl border border-cream-border p-5 shadow-warm-sm space-y-4">
+      <div className="flex items-center justify-between gap-2 border-b border-cream-border/60 pb-3 text-primary">
+        <div className="flex items-center gap-2">
+          <Store size={18} />
+          <h3 className="font-serif text-base font-bold text-charcoal">Partner Kitchen</h3>
+        </div>
+        {application && <ApplicationStatusBadge status={application.status} />}
+      </div>
+
+      {isLoading ? (
+        <div className="h-12 rounded-lg bg-cream-border/40 animate-pulse" />
+      ) : application ? (
+        <div className="space-y-3">
+          <p className="text-xs text-charcoal-muted leading-relaxed">
+            Your application for <strong className="text-charcoal">{application.restaurantName}</strong>{' '}
+            is currently <strong>{application.status.replace('_', ' ')}</strong>.
+          </p>
+          <Link
+            to="/restaurant-application/status"
+            className="w-full flex items-center justify-between p-3 rounded-xl bg-cream-surface hover:bg-cream-dark/30 border border-cream-border/70 text-xs font-semibold text-primary transition-colors"
+          >
+            <span>View Application Status</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs text-charcoal-muted leading-relaxed">
+            Run a restaurant or artisan kitchen? Apply to partner with QuickMunch and reach local diners.
+          </p>
+          <Link
+            to="/become-a-restaurant-owner"
+            className="w-full flex items-center justify-between p-3 rounded-xl bg-primary text-cream hover:bg-primary-hover text-xs font-semibold transition-colors"
+          >
+            <span>Become a Restaurant Owner</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
     </div>
   );
 };

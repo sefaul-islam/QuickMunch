@@ -16,11 +16,16 @@ import {
   useDeleteFoodItemMutation,
   useUpdateFoodAvailabilityMutation,
 } from '../hooks/queries/useRestaurantQueries';
+import {
+  useRestaurantOrdersQuery,
+  useUpdateOrderStatusMutation,
+} from '../hooks/queries/useOrderQueries';
 import { OwnerSidebar, type OwnerTabType } from '../features/owner/components/OwnerSidebar';
 import { OwnerHeader } from '../features/owner/components/OwnerHeader';
 import { OverviewTab } from '../features/owner/tabs/OverviewTab';
 import { RestaurantsTab } from '../features/owner/tabs/RestaurantsTab';
 import { MenuManagementTab } from '../features/owner/tabs/MenuManagementTab';
+import { OrdersTab } from '../features/owner/tabs/OrdersTab';
 import { SettingsTab } from '../features/owner/tabs/SettingsTab';
 import { RestaurantModal } from '../features/owner/components/RestaurantModal';
 import { FoodItemModal } from '../features/owner/components/FoodItemModal';
@@ -36,6 +41,7 @@ import type {
   CreateFoodItemRequest,
   UpdateFoodItemRequest,
 } from '../api/types/restaurant';
+import type { OrderStatus } from '../api/types/order';
 
 export const OwnerDashboardPage: React.FC = () => {
   // Navigation & Active State
@@ -74,12 +80,20 @@ export const OwnerDashboardPage: React.FC = () => {
     isLoading: isLoadingFoods,
     error: foodsError,
   } = useFoodItemsQuery(selectedRestaurant?.id);
+  const {
+    data: restaurantOrders = [],
+    isLoading: isLoadingOrders,
+    isFetching: isFetchingOrders,
+    error: ordersError,
+    refetch: refetchOrders,
+  } = useRestaurantOrdersQuery(selectedRestaurant?.id);
 
   // Mutations
   const createRestaurantMutation = useCreateRestaurantMutation();
   const updateRestaurantMutation = useUpdateRestaurantMutation();
   const deleteRestaurantMutation = useDeleteRestaurantMutation();
   const updateStatusMutation = useUpdateRestaurantStatusMutation();
+  const updateOrderStatusMutation = useUpdateOrderStatusMutation(selectedRestaurant?.id);
 
   const createCategoryMutation = useCreateCategoryMutation(selectedRestaurant?.id);
   const deleteCategoryMutation = useDeleteCategoryMutation(selectedRestaurant?.id);
@@ -124,6 +138,17 @@ export const OwnerDashboardPage: React.FC = () => {
       showToast('Failed to update dish availability');
     }
   };
+
+  const handleUpdateOrderStatus = async (orderId: number, status: OrderStatus) => {
+    try {
+      await updateOrderStatusMutation.mutateAsync({ orderId, status });
+      showToast(`Order marked as ${status.replace(/_/g, ' ').toLowerCase()}`);
+    } catch {
+      showToast('Failed to update order status');
+    }
+  };
+
+  const pendingOrderCount = restaurantOrders.filter((o) => o.status === 'PENDING').length;
 
   const handleSaveRestaurant = async (
     data: CreateRestaurantRequest | UpdateRestaurantRequest,
@@ -237,6 +262,7 @@ export const OwnerDashboardPage: React.FC = () => {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         restaurantCount={restaurants.length}
+        pendingOrderCount={pendingOrderCount}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
@@ -268,6 +294,8 @@ export const OwnerDashboardPage: React.FC = () => {
               restaurants={restaurants}
               selectedRestaurant={selectedRestaurant}
               foodItems={foodItems}
+              orderCount={restaurantOrders.length}
+              pendingOrderCount={pendingOrderCount}
               onSelectRestaurant={(res) => setSelectedRestaurantId(res.id)}
               onNavigateTab={setActiveTab}
               onOpenCreateRestaurant={() => {
@@ -361,6 +389,26 @@ export const OwnerDashboardPage: React.FC = () => {
             />
           )}
 
+          {activeTab === 'orders' && (
+            <OrdersTab
+              restaurants={restaurants}
+              selectedRestaurant={selectedRestaurant}
+              onSelectRestaurant={(res) => setSelectedRestaurantId(res.id)}
+              foodItems={foodItems}
+              orders={restaurantOrders}
+              isLoading={isLoadingOrders}
+              isFetching={isFetchingOrders}
+              error={ordersError}
+              onRefresh={() => refetchOrders()}
+              onUpdateOrderStatus={handleUpdateOrderStatus}
+              isUpdatingStatus={updateOrderStatusMutation.isPending}
+              onOpenCreateRestaurant={() => {
+                setEditingRestaurant(null);
+                setIsRestaurantModalOpen(true);
+              }}
+            />
+          )}
+
           {activeTab === 'settings' && <SettingsTab />}
         </main>
       </div>
@@ -411,7 +459,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 currentImageUrl: editingFoodItem.imageUrl,
               });
             } else {
-              showToast('Save the dish first to upload its photo directly to S3');
+              showToast('Save the dish first to upload its photo');
             }
           }}
         />
@@ -448,7 +496,7 @@ export const OwnerDashboardPage: React.FC = () => {
               ? 'Upload Restaurant Banner'
               : 'Upload Dish Photo'
           }
-          description="Uploaded directly to AWS S3 storage via backend presigned upload URL."
+          description="Choose a photo from your device (JPEG, PNG, or WebP)."
           currentImageUrl={imageUploadTarget.currentImageUrl}
           fallbackImage={
             imageUploadTarget.type === 'food'

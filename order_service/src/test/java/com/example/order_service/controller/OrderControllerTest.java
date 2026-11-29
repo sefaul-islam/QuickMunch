@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -174,5 +175,66 @@ class OrderControllerTest {
     void getMyOrders_noJwt_returns401() throws Exception {
         mockMvc.perform(get("/api/orders/my"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("GET /api/orders/restaurant/{restaurantId} returns restaurant orders for owner")
+    void getRestaurantOrders_returnsOrdersList() throws Exception {
+        OrderConfirmationResponse order = new OrderConfirmationResponse(
+                9L,
+                "QM-REST99",
+                "customer-sub-1",
+                10L,
+                OrderStatus.PENDING,
+                PaymentStatus.PENDING,
+                new BigDecimal("25.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("27.99"),
+                42L,
+                List.of(new OrderItemResponse(5L, 101L, 1, new BigDecimal("25.00"), new BigDecimal("25.00"))),
+                LocalDateTime.now()
+        );
+
+        when(orderService.getOrdersByRestaurant(10L, "owner-sub-1", false)).thenReturn(List.of(order));
+
+        mockMvc.perform(get("/api/orders/restaurant/10")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_RESTAURANT_OWNER"))
+                                .jwt(j -> j.subject("owner-sub-1"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].orderNumber").value("QM-REST99"))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].totalAmount").value(27.99));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/orders/{orderId}/status updates status for owner")
+    void updateOrderStatus_returnsUpdatedOrder() throws Exception {
+        OrderConfirmationResponse updated = new OrderConfirmationResponse(
+                9L,
+                "QM-REST99",
+                "customer-sub-1",
+                10L,
+                OrderStatus.CONFIRMED,
+                PaymentStatus.PENDING,
+                new BigDecimal("25.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("27.99"),
+                42L,
+                List.of(new OrderItemResponse(5L, 101L, 1, new BigDecimal("25.00"), new BigDecimal("25.00"))),
+                LocalDateTime.now()
+        );
+
+        when(orderService.updateOrderStatus(eq(9L), any(), eq("owner-sub-1"), eq(false)))
+                .thenReturn(updated);
+
+        mockMvc.perform(patch("/api/orders/9/status")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_RESTAURANT_OWNER"))
+                                .jwt(j -> j.subject("owner-sub-1")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
     }
 }

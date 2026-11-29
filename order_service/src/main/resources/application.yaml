@@ -2,39 +2,45 @@ spring:
   application:
     name: order_service
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:quickmunch_orders}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      minimum-idle: ${DB_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:30000}
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+      maximum-lifetime: ${DB_MAX_LIFETIME:1800000}
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: validate
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
   rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USERNAME:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/quickmunch}
-          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/quickmunch/protocol/openid-connect/certs}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
       client:
         registration:
           keycloak-client:
             provider: keycloak
-            client-id: ${KEYCLOAK_CLIENT_ID:order-service}
-            client-secret: ${KEYCLOAK_CLIENT_SECRET:fsFO9mTnSYyi1fyArW1ShLJPHfCU9ZgAFxMM9ubK9dmpDmtzeVV0bHHjROz7vU2zv5KkAIbdTJTZDoW41mdxuS}
+            client-id: ${KEYCLOAK_CLIENT_ID}
+            client-secret: ${KEYCLOAK_CLIENT_SECRET}
             authorization-grant-type: client_credentials
             client-authentication-method: client_secret_basic
         provider:
           keycloak:
-            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8080/realms/quickmunch/protocol/openid-connect/token}
+            token-uri: ${KEYCLOAK_TOKEN_URI}
 rabbitmq:
   exchange:
     order: order.exchange
@@ -48,11 +54,16 @@ rabbitmq:
     order-cancelled: order.cancelled
 
 user-service:
-  base-url: ${USER_SERVICE_URL:http://localhost:8081}
+  base-url: ${USER_SERVICE_URL}
 restaurant-service:
-  base-url: ${RESTAURANT_SERVICE_URL:http://localhost:8082}
+  base-url: ${RESTAURANT_SERVICE_URL}
 
 management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
   endpoints:
     web:
       exposure:
@@ -61,7 +72,7 @@ management:
 server:
   port: 8083
   error:
-    include-message: always
+    include-message: never
 
 order:
   delivery-fee: ${ORDER_DELIVERY_FEE:2.99}

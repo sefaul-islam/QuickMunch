@@ -23,5 +23,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByUserIdAndStatus(String userId, OrderStatus status);
 
     @EntityGraph(attributePaths = "items")
+    Optional<Order> findWithItemsById(Long id);
+
+    @EntityGraph(attributePaths = "items")
     Optional<Order> findByIdAndUserId(Long orderId, String userId);
 }

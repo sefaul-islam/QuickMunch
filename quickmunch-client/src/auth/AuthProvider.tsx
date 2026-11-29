@@ -157,6 +157,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     storeActiveRolePreference(null);
   }, []);
 
+  // Force-refresh Keycloak access token (used after external role grants such as owner approval)
+  const refreshTokens = useCallback(async (): Promise<AppRole[]> => {
+    if (!isAuthenticatedRef.current || isLoggingOutRef.current || !keycloak.authenticated) {
+      return [];
+    }
+
+    try {
+      await keycloak.updateToken(-1);
+      const { rawRoles, parsedAppRoles } = syncRolesFromToken();
+      setRoles(rawRoles);
+      setAppRoles(parsedAppRoles);
+      setUser((prev) => (prev ? { ...prev, roles: rawRoles } : prev));
+      setError(null);
+      return parsedAppRoles;
+    } catch (err) {
+      console.warn('[QuickMunch Auth] Force token refresh failed:', err);
+      const { parsedAppRoles } = syncRolesFromToken();
+      return parsedAppRoles;
+    }
+  }, [syncRolesFromToken]);
+
   // Login via Keycloak Authorization Code Flow with PKCE
   const login = useCallback(async (options?: { redirectUri?: string }) => {
     if (isLoggingOutRef.current) return;
@@ -350,6 +371,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       getAccessToken,
       refreshProfile,
+      refreshTokens,
       error,
     }),
     [
@@ -366,6 +388,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       getAccessToken,
       refreshProfile,
+      refreshTokens,
       error,
     ]
   );

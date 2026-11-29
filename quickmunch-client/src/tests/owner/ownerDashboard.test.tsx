@@ -6,6 +6,7 @@ import { AuthContext, type AuthContextValue } from '../../auth/AuthContext';
 import { OwnerDashboardPage } from '../../pages/OwnerDashboardPage';
 import { ImageUploadModal } from '../../components/food/ImageUploadModal';
 import { restaurantsApi } from '../../api/restaurants';
+import { ordersApi } from '../../api/orders';
 import {
   validateImageFile,
   resolveImageUrl,
@@ -14,6 +15,7 @@ import {
   FALLBACK_RESTAURANT_IMAGE,
 } from '../../lib/imageUtils';
 import type { RestaurantResponse, FoodItemResponse, CategoryResponse } from '../../api/types/restaurant';
+import type { OrderConfirmationResponse } from '../../api/types/order';
 
 // Mock restaurantsApi
 vi.mock('../../api/restaurants', () => ({
@@ -36,6 +38,13 @@ vi.mock('../../api/restaurants', () => ({
     updateFoodAvailability: vi.fn(),
     getUploadUrl: vi.fn(),
     uploadFileToS3: vi.fn(),
+  },
+}));
+
+vi.mock('../../api/orders', () => ({
+  ordersApi: {
+    getRestaurantOrders: vi.fn(),
+    updateOrderStatus: vi.fn(),
   },
 }));
 
@@ -98,6 +107,29 @@ const mockFoodItem: FoodItemResponse = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
+const mockOrder: OrderConfirmationResponse = {
+  id: 7001,
+  orderNumber: 'QM-ORDER-7001',
+  userId: 'customer-sub-9',
+  restaurantId: 101,
+  status: 'PENDING',
+  paymentStatus: 'PENDING',
+  subtotal: 49.0,
+  deliveryFee: 2.99,
+  totalAmount: 51.99,
+  deliveryAddressId: 11,
+  items: [
+    {
+      id: 1,
+      foodItemId: 1001,
+      quantity: 2,
+      unitPrice: 24.5,
+      subtotal: 49.0,
+    },
+  ],
+  createdAt: '2026-11-28T12:00:00Z',
+};
+
 const renderOwnerDashboard = (authOverrides?: Partial<AuthContextValue>) => {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -126,6 +158,7 @@ describe('Restaurant Owner Dashboard', () => {
     vi.mocked(restaurantsApi.getMyRestaurants).mockResolvedValue([mockRestaurant]);
     vi.mocked(restaurantsApi.getCategories).mockResolvedValue([mockCategory]);
     vi.mocked(restaurantsApi.getFoodItems).mockResolvedValue([mockFoodItem]);
+    vi.mocked(ordersApi.getRestaurantOrders).mockResolvedValue([mockOrder]);
   });
 
   describe('1. Dashboard Navigation & Overview', () => {
@@ -166,7 +199,32 @@ describe('Restaurant Owner Dashboard', () => {
       const settingsTabBtn = screen.getByRole('button', { name: /Settings & Profile/i });
       fireEvent.click(settingsTabBtn);
       expect(await screen.findByText('Settings & Operating Profile')).toBeDefined();
-      expect(screen.getByText('System Health')).toBeDefined();
+      expect(screen.getByText('Partner Profile')).toBeDefined();
+      expect(screen.queryByText('Connected Services')).toBeNull();
+      expect(screen.queryByText('System Health')).toBeNull();
+    });
+
+    it('loads customer orders in the Orders tab and confirms pending orders via backend API', async () => {
+      vi.mocked(ordersApi.updateOrderStatus).mockResolvedValue({
+        ...mockOrder,
+        status: 'CONFIRMED',
+      });
+
+      renderOwnerDashboard();
+      await screen.findByText('Kitchen Command Center');
+
+      const ordersTabBtn = screen.getByRole('button', { name: /Orders/i });
+      fireEvent.click(ordersTabBtn);
+
+      expect(await screen.findByText('Order #QM-ORDER-7001')).toBeDefined();
+      expect(screen.getByText(/Truffle Tagliolini × 2/)).toBeDefined();
+      expect(ordersApi.getRestaurantOrders).toHaveBeenCalledWith(101);
+
+      fireEvent.click(screen.getByRole('button', { name: /Confirm Order/i }));
+
+      await waitFor(() => {
+        expect(ordersApi.updateOrderStatus).toHaveBeenCalledWith(7001, 'CONFIRMED');
+      });
     });
   });
 

@@ -5,7 +5,7 @@ import {
   Power,
   Plus,
   ArrowRight,
-  Sparkles,
+  ShoppingBag,
   Layers,
   Camera,
   Repeat,
@@ -20,6 +20,8 @@ export interface OverviewTabProps {
   restaurants: RestaurantResponse[];
   selectedRestaurant: RestaurantResponse | null;
   foodItems: FoodItemResponse[];
+  orderCount?: number;
+  pendingOrderCount?: number;
   onSelectRestaurant: (restaurant: RestaurantResponse) => void;
   onNavigateTab: (tab: OwnerTabType) => void;
   onOpenCreateRestaurant: () => void;
@@ -34,6 +36,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   restaurants,
   selectedRestaurant,
   foodItems,
+  orderCount = 0,
+  pendingOrderCount = 0,
   onNavigateTab,
   onOpenCreateRestaurant,
   onOpenCreateFoodItem,
@@ -139,16 +143,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           <p className="text-[11px] text-charcoal-muted">Accepting live customer orders</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-cream-border p-5 shadow-warm-sm space-y-2">
+        <div
+          onClick={() => onNavigateTab('orders')}
+          className="bg-white rounded-2xl border border-cream-border p-5 shadow-warm-sm space-y-2 cursor-pointer hover:shadow-warm transition-all"
+        >
           <div className="flex items-center justify-between text-charcoal-muted">
-            <span className="text-xs font-medium">Asset Storage</span>
-            <Sparkles size={18} className="text-sage-deep" />
+            <span className="text-xs font-medium">Customer Orders</span>
+            <ShoppingBag size={18} className="text-terracotta" />
           </div>
-          <div className="font-serif text-2xl font-bold text-charcoal flex items-center gap-1.5">
-            <span>AWS S3</span>
-            <span className="text-xs font-sans px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Live</span>
+          <div className="font-serif text-3xl font-bold text-charcoal flex items-center gap-2 tabular-nums">
+            <span>{orderCount}</span>
+            {pendingOrderCount > 0 && (
+              <span className="text-xs font-sans px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                {pendingOrderCount} pending
+              </span>
+            )}
           </div>
-          <p className="text-[11px] text-charcoal-muted">Presigned direct uploads active</p>
+          <p className="text-[11px] text-charcoal-muted">View & manage incoming orders</p>
         </div>
       </div>
 

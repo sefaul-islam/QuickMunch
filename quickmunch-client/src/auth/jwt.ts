@@ -176,3 +176,19 @@ export function extractAppRoles(rawRoles: string[]): AppRole[] {
   const canonicalOrder: AppRole[] = ['CUSTOMER', 'RESTAURANT_OWNER', 'DELIVERY_MAN'];
   return canonicalOrder.filter((r) => matched.has(r));
 }
+
+/**
+ * Checks whether raw Keycloak roles grant ADMIN privileges.
+ * Kept separate from extractAppRoles/normalizeRole so operational AppRole routing
+ * remains strictly scoped to customer, owner, and delivery flows.
+ */
+export function hasAdminRole(rawRoles: string[]): boolean {
+  if (!Array.isArray(rawRoles)) return false;
+
+  return rawRoles.some((raw) => {
+    if (typeof raw !== 'string') return false;
+    const upper = raw.trim().toUpperCase();
+    const cleaned = upper.startsWith('ROLE_') ? upper.slice(5) : upper;
+    return cleaned === 'ADMIN';
+  });
+}

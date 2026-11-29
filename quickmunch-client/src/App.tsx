@@ -30,6 +30,26 @@ const OwnerDashboardPage = lazy(() =>
 const DeliveryDashboardPage = lazy(() =>
   import('./pages/DeliveryDashboardPage').then((m) => ({ default: m.DeliveryDashboardPage }))
 );
+const BecomeRestaurantOwnerPage = lazy(() =>
+  import('./pages/BecomeRestaurantOwnerPage').then((m) => ({
+    default: m.BecomeRestaurantOwnerPage,
+  }))
+);
+const RestaurantApplicationStatusPage = lazy(() =>
+  import('./pages/RestaurantApplicationStatusPage').then((m) => ({
+    default: m.RestaurantApplicationStatusPage,
+  }))
+);
+const AdminRestaurantApplicationsPage = lazy(() =>
+  import('./pages/AdminRestaurantApplicationsPage').then((m) => ({
+    default: m.AdminRestaurantApplicationsPage,
+  }))
+);
+const AdminRestaurantApplicationDetailPage = lazy(() =>
+  import('./pages/AdminRestaurantApplicationDetailPage').then((m) => ({
+    default: m.AdminRestaurantApplicationDetailPage,
+  }))
+);
 const UnauthorizedPage = lazy(() =>
   import('./pages/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage }))
 );
@@ -92,6 +112,40 @@ export function App() {
                     element={
                       <ProtectedRoute requiredRole="DELIVERY_MAN">
                         <DeliveryDashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  {/* Restaurant Owner Application & Admin Review Workflows */}
+                  <Route
+                    path="become-a-restaurant-owner"
+                    element={
+                      <ProtectedRoute requiredRole="CUSTOMER">
+                        <BecomeRestaurantOwnerPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="restaurant-application/status"
+                    element={
+                      <ProtectedRoute requiredRole={['CUSTOMER', 'RESTAURANT_OWNER']}>
+                        <RestaurantApplicationStatusPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="admin/restaurant-applications"
+                    element={
+                      <ProtectedRoute requireAdmin>
+                        <AdminRestaurantApplicationsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="admin/restaurant-applications/:applicationId"
+                    element={
+                      <ProtectedRoute requireAdmin>
+                        <AdminRestaurantApplicationDetailPage />
                       </ProtectedRoute>
                     }
                   />

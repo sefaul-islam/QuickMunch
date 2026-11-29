@@ -16,6 +16,7 @@ import com.example.order_service.exception.OrderNotFoundException;
 import com.example.order_service.message.OrderEventPublisher;
 import com.example.order_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,25 +118,57 @@ public class OrderService {
                 .toList();
     }
 
+    @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
     @Transactional(readOnly = true)
-    public List<OrderConfirmationResponse> getOrdersByRestaurant(Long restaurantId) {
+    public List<OrderConfirmationResponse> getOrdersByRestaurant(
+            Long restaurantId,
+            String requesterKeycloakId,
+            boolean isAdmin
+    ) {
+        verifyRestaurantOwnership(restaurantId, requesterKeycloakId, isAdmin);
         return orderRepository.findByRestaurantIdOrderByCreatedAtDesc(restaurantId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
+    @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
     @Transactional
-    public OrderConfirmationResponse updateOrderStatus(Long orderId, String email, OrderStatusUpdateDTO dto, String userId) {
-        Order order = orderRepository.findByIdAndUserId(orderId, userId)
+    public OrderConfirmationResponse updateOrderStatus(
+            Long orderId,
+            OrderStatusUpdateDTO dto,
+            String requesterKeycloakId,
+            boolean isAdmin
+    ) {
+        Order order = orderRepository.findWithItemsById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
 
+        verifyRestaurantOwnership(order.getRestaurantId(), requesterKeycloakId, isAdmin);
         validateStatusTransition(order.getStatus(), dto.status());
 
         order.setStatus(dto.status());
         Order savedOrder = orderRepository.save(order);
-        orderEventPublisher.publishOrderStatusUpdated(savedOrder, email);
+
+        String customerEmail = resolveCustomerEmailSafely(savedOrder.getUserId());
+        orderEventPublisher.publishOrderStatusUpdated(savedOrder, customerEmail);
 
         return mapToResponse(savedOrder);
+    }
+
+    private void verifyRestaurantOwnership(Long restaurantId, String requesterKeycloakId, boolean isAdmin) {
+        RestaurantDTO restaurant = restaurantServiceClient.getRestaurant(restaurantId);
+        if (!isAdmin && (restaurant == null || restaurant.ownerId() == null
+                || !restaurant.ownerId().equals(requesterKeycloakId))) {
+            throw new AccessDeniedException("You do not have permission to manage orders for this restaurant");
+        }
+    }
+
+    private String resolveCustomerEmailSafely(String userKeycloakId) {
+        try {
+            UserResponseDTO user = userServiceClient.getUserByKeycloakId(userKeycloakId);
+            return user != null ? user.email() : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     @Transactional

@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Store,
   UtensilsCrossed,
+  ShoppingBag,
   Settings,
   Repeat,
   ExternalLink,
@@ -13,12 +14,13 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../hooks/useAuth';
 
-export type OwnerTabType = 'overview' | 'restaurants' | 'menu' | 'settings';
+export type OwnerTabType = 'overview' | 'restaurants' | 'menu' | 'orders' | 'settings';
 
 export interface OwnerSidebarProps {
   activeTab: OwnerTabType;
   onTabChange: (tab: OwnerTabType) => void;
   restaurantCount?: number;
+  pendingOrderCount?: number;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
 }
@@ -27,6 +29,7 @@ export const OwnerSidebar: React.FC<OwnerSidebarProps> = ({
   activeTab,
   onTabChange,
   restaurantCount = 0,
+  pendingOrderCount = 0,
   isOpenMobile,
   onCloseMobile,
 }) => {
@@ -51,6 +54,12 @@ export const OwnerSidebar: React.FC<OwnerSidebarProps> = ({
       label: 'Menu Management',
       icon: UtensilsCrossed,
       badge: null,
+    },
+    {
+      id: 'orders' as OwnerTabType,
+      label: 'Orders',
+      icon: ShoppingBag,
+      badge: pendingOrderCount > 0 ? String(pendingOrderCount) : null,
     },
     {
       id: 'settings' as OwnerTabType,

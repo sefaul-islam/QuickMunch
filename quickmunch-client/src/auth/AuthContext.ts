@@ -36,6 +36,7 @@ export interface AuthContextValue {
   logout: (options?: { redirectUri?: string }) => Promise<void>;
   getAccessToken: () => Promise<string | null>;
   refreshProfile: () => Promise<void>;
+  refreshTokens?: () => Promise<AppRole[]>;
   error: string | null;
 }
 
