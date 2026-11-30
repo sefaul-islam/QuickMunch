@@ -1,0 +1,142 @@
+name: Frontend CI/CD (S3 + CloudFront)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "quickmunch-client/**"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "quickmunch-client/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Lint, Test, and Build SPA
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: quickmunch-client
+
+    steps:
+      - name: Checkout QuickMunch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: quickmunch-client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: Validate production build configuration
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          for var_name in VITE_KEYCLOAK_URL VITE_API_BASE_URL VITE_S3_BASE_URL; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Missing required GitHub repository variable: $var_name"
+              exit 1
+            fi
+          done
+        env:
+          VITE_KEYCLOAK_URL: ${{ vars.VITE_KEYCLOAK_URL }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_S3_BASE_URL: ${{ vars.VITE_S3_BASE_URL }}
+
+      - name: Build production Vite bundle
+        run: npm run build
+        env:
+          VITE_KEYCLOAK_URL: ${{ vars.VITE_KEYCLOAK_URL || 'http://localhost:8080' }}
+          VITE_KEYCLOAK_REALM: ${{ vars.VITE_KEYCLOAK_REALM || 'quickmunch' }}
+          VITE_KEYCLOAK_CLIENT_ID: ${{ vars.VITE_KEYCLOAK_CLIENT_ID || 'quickmunch-client' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:8090' }}
+          VITE_API_TIMEOUT_MS: ${{ vars.VITE_API_TIMEOUT_MS || '15000' }}
+          VITE_S3_BASE_URL: ${{ vars.VITE_S3_BASE_URL || '' }}
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickmunch-client-dist
+          path: quickmunch-client/dist
+          retention-days: 1
+
+  deploy:
+    name: Deploy to S3 + CloudFront
+    needs: test-and-build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: frontend-deploy-main
+      cancel-in-progress: false
+
+    steps:
+      - name: Validate AWS deployment configuration
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::error::Missing required GitHub secret: AWS_FRONTEND_DEPLOY_ROLE_ARN"
+            exit 1
+          fi
+          for var_name in FRONTEND_S3_BUCKET CLOUDFRONT_DISTRIBUTION_ID; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Missing required GitHub repository variable: $var_name"
+              exit 1
+            fi
+          done
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
+          FRONTEND_S3_BUCKET: ${{ vars.FRONTEND_S3_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: quickmunch-client-dist
+          path: dist
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Sync immutable hashed assets to S3
+        run: |
+          aws s3 sync dist/assets "s3://${{ vars.FRONTEND_S3_BUCKET }}/assets" \
+            --delete \
+            --cache-control "public,max-age=31536000,immutable"
+
+      - name: Sync non-hashed root assets to S3
+        run: |
+          aws s3 sync dist "s3://${{ vars.FRONTEND_S3_BUCKET }}" \
+            --delete \
+            --exclude "assets/*" \
+            --exclude "index.html" \
+            --cache-control "public,max-age=3600"
+
+      - name: Upload index.html with no-cache headers
+        run: |
+          aws s3 cp dist/index.html "s3://${{ vars.FRONTEND_S3_BUCKET }}/index.html" \
+            --cache-control "no-cache,no-store,must-revalidate" \
+            --content-type "text/html; charset=utf-8"
+
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/index.html" "/"

@@ -1,0 +1,250 @@
+name: Backend CI/CD (Docker Hub + GitOps)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api-gateway/**"
+      - "user_service/**"
+      - "restaurant_service/**"
+      - "order_service/**"
+      - "notification_service/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "api-gateway/**"
+      - "user_service/**"
+      - "restaurant_service/**"
+      - "order_service/**"
+      - "notification_service/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to build and deploy
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - api-gateway
+          - user-service
+          - restaurant-service
+          - order-service
+          - notification-service
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect Changed Microservices
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.build-matrix.outputs.matrix }}
+
+    steps:
+      - name: Checkout QuickMunch
+        uses: actions/checkout@v4
+
+      - name: Check modified service directories
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            api-gateway:
+              - 'api-gateway/**'
+            user-service:
+              - 'user_service/**'
+            restaurant-service:
+              - 'restaurant_service/**'
+            order-service:
+              - 'order_service/**'
+            notification-service:
+              - 'notification_service/**'
+
+      - name: Build target matrix
+        id: build-matrix
+        run: |
+          python3 - <<'EOF'
+          import json, os
+
+          all_services = [
+              {"service": "api-gateway", "dir": "api-gateway"},
+              {"service": "user-service", "dir": "user_service"},
+              {"service": "restaurant-service", "dir": "restaurant_service"},
+              {"service": "order-service", "dir": "order_service"},
+              {"service": "notification-service", "dir": "notification_service"},
+          ]
+
+          event = os.environ["EVENT_NAME"]
+          if event == "workflow_dispatch":
+              selected = os.environ["DISPATCH_SERVICE"]
+              targets = all_services if selected == "all" else [s for s in all_services if s["service"] == selected]
+          else:
+              changed = {
+                  "api-gateway": os.environ.get("CHG_API_GATEWAY") == "true",
+                  "user-service": os.environ.get("CHG_USER_SERVICE") == "true",
+                  "restaurant-service": os.environ.get("CHG_RESTAURANT_SERVICE") == "true",
+                  "order-service": os.environ.get("CHG_ORDER_SERVICE") == "true",
+                  "notification-service": os.environ.get("CHG_NOTIFICATION_SERVICE") == "true",
+              }
+              # If the workflow file itself changed on push, leave empty unless a service changed
+              targets = [s for s in all_services if changed.get(s["service"], False)]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"matrix={json.dumps(targets)}\n")
+          EOF
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_SERVICE: ${{ inputs.service || 'all' }}
+          CHG_API_GATEWAY: ${{ steps.filter.outputs.api-gateway }}
+          CHG_USER_SERVICE: ${{ steps.filter.outputs.user-service }}
+          CHG_RESTAURANT_SERVICE: ${{ steps.filter.outputs.restaurant-service }}
+          CHG_ORDER_SERVICE: ${{ steps.filter.outputs.order-service }}
+          CHG_NOTIFICATION_SERVICE: ${{ steps.filter.outputs.notification-service }}
+
+  test-and-build:
+    name: Test & Build (${{ matrix.target.service }})
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.changes.outputs.matrix) }}
+
+    steps:
+      - name: Checkout QuickMunch
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run Maven tests
+        working-directory: ${{ matrix.target.dir }}
+        run: |
+          chmod +x ./mvnw
+          ./mvnw test -B
+
+      - name: Compute immutable image tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate Docker Hub credentials
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Missing required GitHub secrets: DOCKERHUB_USERNAME and/or DOCKERHUB_TOKEN"
+            exit 1
+          fi
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.target.dir }}
+          file: ./${{ matrix.target.dir }}/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/quickmunch-${{ matrix.target.service }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.target.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target.service }}
+
+  update-gitops:
+    name: Update QuickMunch-GitOps Image Tags
+    needs: [changes, test-and-build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.changes.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gitops-update-main
+      cancel-in-progress: false
+
+    steps:
+      - name: Validate GitOps token
+        run: |
+          if [ -z "$GITOPS_PAT" ] || [ -z "$DOCKERHUB_USERNAME" ]; then
+            echo "::error::Missing required GitHub secrets: GITOPS_PAT and/or DOCKERHUB_USERNAME"
+            exit 1
+          fi
+        env:
+          GITOPS_PAT: ${{ secrets.GITOPS_PAT }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+
+      - name: Checkout QuickMunch-GitOps
+        uses: actions/checkout@v4
+        with:
+          repository: sefaul-islam/QuickMunch-GitOps
+          ref: main
+          token: ${{ secrets.GITOPS_PAT }}
+          path: gitops-repo
+
+      - name: Update Kustomize image tags
+        working-directory: gitops-repo
+        run: |
+          python3 - <<'EOF'
+          import json, os, re
+
+          kustomization_path = "apps/overlays/prod/kustomization.yaml"
+          with open(kustomization_path, "r", encoding="utf-8") as fh:
+              content = fh.read()
+
+          targets = json.loads(os.environ["TARGETS_JSON"])
+          tag = f"sha-{os.environ['GITHUB_SHA'][:7]}"
+          docker_user = os.environ["DOCKERHUB_USERNAME"]
+
+          for target in targets:
+              svc = target["service"]
+              image_repo = f"{docker_user}/quickmunch-{svc}"
+              pattern = re.compile(
+                  rf"(-\s*name:\s*)(?:\S+/)?quickmunch-{re.escape(svc)}(\s*\n\s*newTag:\s*)(\S+)"
+              )
+              content, count = pattern.subn(rf"\g<1>{image_repo}\g<2>{tag}", content, count=1)
+              if count == 0:
+                  raise RuntimeError(f"Could not find image entry for quickmunch-{svc} in {kustomization_path}")
+
+          with open(kustomization_path, "w", encoding="utf-8") as fh:
+              fh.write(content)
+          EOF
+        env:
+          TARGETS_JSON: ${{ needs.changes.outputs.matrix }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+
+      - name: Commit and push updated image tags
+        working-directory: gitops-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet apps/overlays/prod/kustomization.yaml; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          TAG="sha-${GITHUB_SHA::7}"
+          SERVICES=$(python3 -c 'import json, os; print(", ".join(t["service"] for t in json.loads(os.environ["TARGETS_JSON"])))')
+          git add apps/overlays/prod/kustomization.yaml
+          git commit -m "chore(prod): update ${SERVICES} to ${TAG}"
+          git pull --rebase origin main
+          git push origin main
+        env:
+          TARGETS_JSON: ${{ needs.changes.outputs.matrix }}

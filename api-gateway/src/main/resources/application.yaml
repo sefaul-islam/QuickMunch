@@ -31,6 +31,10 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
 
 management:
   endpoints:
@@ -42,3 +46,4 @@ management:
     health:
       probes:
         enabled: true
+      show-details: never

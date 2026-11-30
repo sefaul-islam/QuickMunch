@@ -4,6 +4,11 @@ spring:
     port: 5672
     username: guest
     password: guest
+  mail:
+    host: localhost
+    port: 1025
+    username: test
+    password: test
 
 server:
   port: 8084

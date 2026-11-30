@@ -27,7 +27,7 @@ public class SecurityConfig {
                                 .STATELESS))
                 )
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/health/**").permitAll()
                         .anyRequest().permitAll()
                 )
                 .oauth2ResourceServer(oauth2 ->

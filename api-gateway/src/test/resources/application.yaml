@@ -1,0 +1,10 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/quickmunch
+          jwk-set-uri: http://localhost:8180/realms/quickmunch/protocol/openid-connect/certs
+
+cors:
+  allowed-origins: https://app.quickmunch.example,http://localhost:5173
