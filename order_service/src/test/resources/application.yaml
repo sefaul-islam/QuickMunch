@@ -12,6 +12,8 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
         generate_statistics: true
+  flyway:
+    enabled: false
   rabbitmq:
     host: localhost
     port: 5672

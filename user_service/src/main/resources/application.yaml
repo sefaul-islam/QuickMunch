@@ -23,6 +23,10 @@ spring:
       hibernate:
         format_sql: false
 
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
+
   security:
     oauth2:
       resourceserver:
