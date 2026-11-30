@@ -62,4 +62,5 @@ public class AdminRestaurantApplicationController {
     ) {
         return ResponseEntity.ok(applicationService.reconcileRoleAssignment(id));
     }
+    // End of AdminRestaurantApplicationController
 }
