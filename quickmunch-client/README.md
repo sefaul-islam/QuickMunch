@@ -2,6 +2,21 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## AWS frontend deployment
+
+The dev SPA is served by `https://d3co5z5e2n8ze0.cloudfront.net`. The frontend workflow publishes `dist` to the frontend bucket and invalidates the frontend distribution. Use these GitHub Actions settings for the dev stack.
+
+| GitHub Actions setting | Dev stack value |
+| --- | --- |
+| `FRONTEND_S3_BUCKET` repository variable | `quickmunch-dev-frontend-176972295872` |
+| `CLOUDFRONT_DISTRIBUTION_ID` repository variable | `E1D761NWUYBPI0` |
+| `AWS_FRONTEND_DEPLOY_ROLE_ARN` repository secret | `arn:aws:iam::176972295872:role/quickmunch-dev-github-frontend-deploy` |
+| `VITE_MEDIA_BASE_URL` optional repository variable | `https://d3g29ld237wfcl.cloudfront.net` (workflow default) |
+
+Vite embeds `VITE_MEDIA_BASE_URL` at build time. The client uses it to resolve image object keys against the media distribution, which serves `quickmunch-dev-media-176972295872`. The restaurant service generates presigned S3 URLs for uploads. For local builds, set `VITE_MEDIA_BASE_URL` in `.env`. For Docker builds, pass it as a build argument. Existing local and Docker builds can still use `VITE_S3_BASE_URL` as a fallback.
+
+## Vite template notes
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

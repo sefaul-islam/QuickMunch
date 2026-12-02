@@ -48,7 +48,7 @@ jobs:
       - name: Validate production build configuration
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          for var_name in VITE_KEYCLOAK_URL VITE_API_BASE_URL VITE_S3_BASE_URL; do
+          for var_name in VITE_KEYCLOAK_URL VITE_API_BASE_URL; do
             if [ -z "${!var_name}" ]; then
               echo "::error::Missing required GitHub repository variable: $var_name"
               exit 1
@@ -57,7 +57,6 @@ jobs:
         env:
           VITE_KEYCLOAK_URL: ${{ vars.VITE_KEYCLOAK_URL }}
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_S3_BASE_URL: ${{ vars.VITE_S3_BASE_URL }}
 
       - name: Build production Vite bundle
         run: npm run build
@@ -67,7 +66,7 @@ jobs:
           VITE_KEYCLOAK_CLIENT_ID: ${{ vars.VITE_KEYCLOAK_CLIENT_ID || 'quickmunch-client' }}
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:8090' }}
           VITE_API_TIMEOUT_MS: ${{ vars.VITE_API_TIMEOUT_MS || '15000' }}
-          VITE_S3_BASE_URL: ${{ vars.VITE_S3_BASE_URL || '' }}
+          VITE_MEDIA_BASE_URL: ${{ vars.VITE_MEDIA_BASE_URL || 'https://d3g29ld237wfcl.cloudfront.net' }}
 
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
@@ -135,7 +134,7 @@ jobs:
             --cache-control "no-cache,no-store,must-revalidate" \
             --content-type "text/html; charset=utf-8"
 
-      - name: Invalidate CloudFront cache
+      - name: Invalidate frontend CloudFront cache
         run: |
           aws cloudfront create-invalidation \
             --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \

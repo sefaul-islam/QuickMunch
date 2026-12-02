@@ -29,9 +29,9 @@ export const FALLBACK_FOOD_IMAGE =
       '</svg>',
   );
 
-/** Image CDN / S3 asset host configuration */
+/** Base URL for serving uploaded media. Older builds may still supply VITE_S3_BASE_URL. */
 export const S3_ASSETS_BASE_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_S3_BASE_URL) || '';
+  import.meta.env.VITE_MEDIA_BASE_URL?.trim() || import.meta.env.VITE_S3_BASE_URL?.trim() || '';
 
 /** Accepted image mime types enforced by restaurant-service */
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
