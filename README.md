@@ -1,823 +1,314 @@
 # 🍔 QuickMunch
 
-> A cloud-native food delivery platform built with **Java, Spring Boot, PostgreSQL, RabbitMQ, Docker, Kubernetes, Terraform, and GitHub Actions**.
+> A cloud-native food delivery microservices platform built with **Java 21, Spring Boot 4, Spring Cloud Gateway, React 19, PostgreSQL (RDS + Flyway), Redis, RabbitMQ, Keycloak 26, AWS (EC2, S3, CloudFront, SSM), Terraform, k3s, Argo CD, and GitHub Actions**.
 
-QuickMunch is a food delivery microservices project focused on building a functional backend while learning how distributed applications are designed, containerized, tested, deployed, and operated using modern DevOps practices.
+QuickMunch is an end-to-end distributed food delivery platform covering customer ordering, restaurant onboarding and menu management, direct-to-S3 media uploads, asynchronous order notifications, OIDC/RBAC authentication, and a full GitOps cloud deployment pipeline.
 
-The project explores service-to-service communication, asynchronous event processing, authentication, container orchestration, infrastructure as code, and automated deployment.
+---
 
-**Project Status: Active Development**
+## 📦 Multi-Repository Ecosystem
 
-The User, Restaurant, and Order Services are implemented, and the Order Service is integrated with the Notification Service through RabbitMQ. Authentication is being consolidated around Keycloak and Spring Security OAuth2 Resource Server. The current major focus is to finish and verify the Keycloak integration, then implement a reliable Payment Service using SSLCommerz. Kubernetes deployment, Terraform automation, CI/CD, and broader production hardening remain planned.
+QuickMunch separates application source code, cloud infrastructure, and Kubernetes GitOps state into three repositories for clear blast-radius and CI security boundaries:
+
+| Repository | Purpose |
+| :--- | :--- |
+| **[QuickMunch](https://github.com/sefaul-islam/QuickMunch)** *(this repo)* | Spring Boot backend microservices, React 19 SPA (`quickmunch-client`), multi-stage Dockerfiles, Flyway migrations, and GitHub Actions CI/CD workflows. |
+| **[QuickMunch_Infrastructure](https://github.com/sefaul-islam/QuickMunch_Infrastructure)** | Terraform IaC provisioning AWS VPC, Security Groups, EC2 (`k3s` + Helm + ESO + `cert-manager` + Argo CD bootstrap), RDS PostgreSQL 17, private S3 buckets + CloudFront OAC, IAM roles/GitHub OIDC, and SSM Parameter Store placeholders. |
+| **[QuickMunch-GitOps](https://github.com/sefaul-islam/QuickMunch-GitOps)** | Kustomize manifests and Argo CD App-of-Apps definitions managing namespaces, TLS issuers, `ExternalSecret`s, Redis, RabbitMQ, Keycloak 26 + `keycloak-config-cli`, and all backend microservices. |
 
 ---
 
 ## 📌 Table of Contents
 
-* [Project Overview](#-project-overview)
-* [Architecture](#️-architecture)
-* [Microservices](#-microservices)
-* [Technology Stack](#️-technology-stack)
-* [Service Communication](#-service-communication)
-* [Authentication and Security](#-authentication-and-security)
-* [Docker and Local Development](#-docker-and-local-development)
-* [Kubernetes](#️-kubernetes)
-* [Infrastructure as Code](#️-infrastructure-as-code)
-* [CI/CD](#-cicd)
-* [Project Structure](#-project-structure)
-* [Getting Started](#-getting-started)
-* [Development Roadmap](#-development-roadmap)
-* [Immediate Development Focus](#-immediate-development-focus)
-* [Engineering Goals](#-engineering-goals)
+* [System Architecture](#-system-architecture)
+* [Services & Frontend](#-services--frontend)
+* [Service Communication & Events](#-service-communication--events)
+* [Authentication, Authorization & Secrets](#-authentication-authorization--secrets)
+* [Database Persistence & Flyway Migrations](#-database-persistence--flyway-migrations)
+* [Cloud Infrastructure & GitOps](#-cloud-infrastructure--gitops)
+* [CI/CD Pipelines](#-cicd-pipelines)
+* [Technology Stack](#-technology-stack)
+* [Repository Structure](#-repository-structure)
+* [Local Development & Testing](#-local-development--testing)
+* [Roadmap](#-roadmap)
+* [Documentation](#-documentation)
 * [License](#-license)
 
 ---
 
-## 🎯 Project Overview
-
-QuickMunch has two primary objectives.
-
-### 1. Build a food delivery backend
-
-The platform is being developed around independent services responsible for different business capabilities.
-
-Planned functionality includes:
-
-* User profiles and authentication through Keycloak
-* Role-based authorization using Keycloak JWT claims
-* Restaurant and food management
-* Order creation and lifecycle management
-* Payment processing
-* Email notifications
-* Reviews and ratings
-* Order status updates
-
-### 2. Apply real-world backend and DevOps practices
-
-The project explores:
-
-* Microservices architecture
-* RESTful APIs and synchronous communication
-* Asynchronous messaging with RabbitMQ
-* Independent service containerization
-* PostgreSQL persistence
-* Keycloak-based authentication and JWT validation with Spring Security OAuth2 Resource Server
-* Infrastructure provisioning with Terraform
-* Kubernetes orchestration using kubeadm
-* CI/CD automation with GitHub Actions
-* Logging, monitoring, reliability, and failure handling
-
-The goal is to understand not only how to make an application work, but also how its components communicate, deploy, recover, and evolve independently.
-
----
-
-## 🏗️ Architecture
-
-QuickMunch follows a microservices-oriented architecture. Each service owns a specific business responsibility and can evolve independently.
-
-The following diagram represents the current architectural direction. Components marked as planned are not yet fully implemented or deployed.
+## 🏗️ System Architecture
 
 ```text
-                         ┌─────────────────────┐
-                         │   Web / Mobile      │
-                         │       Client        │
-                         └──────────┬──────────┘
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │ Kubernetes Ingress  │
-                         │     (Planned)       │
-                         └──────────┬──────────┘
-                                    │
-                ┌───────────────────┼──────────────────┐
-                │                   │                  │
-                ▼                   ▼                  ▼
-        ┌──────────────┐   ┌────────────────┐  ┌──────────────┐
-        │ User Service │   │   Restaurant   │  │ Order Service│
-        │              │   │    Service     │  │              │
-        └──────┬───────┘   └───────┬────────┘  └──────┬───────┘
-               │                   │                  │
-               ▼                   ▼                  ▼
-        ┌──────────────┐   ┌────────────────┐  ┌──────────────┐
-        │  PostgreSQL  │   │  PostgreSQL    │  │  PostgreSQL  │
-        └──────────────┘   └────────────────┘  └──────────────┘
-                                                      │
-                                                      ▼
-                                            ┌──────────────────┐
-                                            │     RabbitMQ     │
-                                            │  Order Events    │
-                                            └────────┬─────────┘
-                                                     │
-                                                     ▼
-                                            ┌──────────────────┐
-                                            │  Notification    │
-                                            │     Service      │
-                                            └────────┬─────────┘
-                                                     │
-                                                     ▼
-                                               Email Provider
+                                  Users / Browsers (HTTPS)
+                                             │
+            ┌────────────────────────────────┼────────────────────────────────┐
+            ▼                                ▼                                ▼
+  CloudFront + Private S3          CloudFront + Private S3          Traefik Ingress (k3s on EC2)
+  (React 19 SPA + OAC +            (Media CDN + OAC for             + cert-manager (Let's Encrypt)
+   SPA Rewrite Function)           restaurant/food images)                    │
+            │                                ▲                    ┌───────────┴───────────┐
+            │ Browser PUT (Presigned URL)    │                    ▼                       ▼
+            └────────────────────────────────┘            api-gateway (:8090)     keycloak (:8080)
+                                                                  │              (start mode, RDS)
+                                  ┌───────────────────────────────┼──────────────────┐
+                                  ▼                               ▼                  ▼
+                          user-service (:8081)       restaurant-service (:8082)   order-service (:8083)
+                                  │                        │       │      │          │        │
+                                  │                        │       │      │          │        │
+                                  │         ┌──────────────┘       │      └────┐     │        │
+                                  │         ▼                      ▼           ▼     │        ▼
+                                  │    Redis (:6379)          AWS S3        RabbitMQ (:5672)  │
+                                  │   (Menu/Shop Cache)     (Presigned)     (order/restaurant │
+                                  │                                             exchanges)    │
+                                  │                                                │          │
+                                  ▼                                                ▼          │
+                      ┌─────────────────────────────────────────┐    notification-service (:8084)
+                      │       AWS RDS PostgreSQL 17             │                  │
+                      │  quickmunchdb | quickmunch_restaurants  │                  ▼
+                      │  quickmunch_orders | keycloakdb         │             SMTP Provider
+                      └─────────────────────────────────────────┘
 
-
-                                            ┌──────────────────┐
-                                            │  Payment Service │
-                                            │ (Planned:       │
-                                            │  SSLCommerz)    │
-                                            └──────────────────┘
+  Deployment & Secrets Control Plane:
+  GitHub Actions ──(OIDC)──► Frontend S3 + CloudFront
+  GitHub Actions ──► Docker Hub ──► QuickMunch-GitOps ◄── Argo CD (k3s)
+  AWS SSM Parameter Store (SecureString) ◄── External Secrets Operator ──► Kubernetes Secrets
 ```
 
-### Architecture decisions
+### Core Architectural Decisions
 
-* **Microservices:** Business responsibilities are separated into independently developed services.
-* **Database ownership:** Each service should own its data and expose the required operations through its API.
-* **Synchronous communication:** REST APIs are used when an immediate response is required.
-* **Asynchronous communication:** RabbitMQ handles order events and downstream processing.
-* **Service discovery:** Kubernetes Services and cluster DNS will provide service discovery within the Kubernetes environment.
-* **External access:** Kubernetes Ingress is planned as the external entry point. A separate Spring Cloud API Gateway is not part of the current design.
-
-The architecture will evolve as additional services and infrastructure are implemented.
+* **Single Entry Point for APIs:** `api-gateway` (Spring Cloud Gateway Server WebMVC) handles external API routing and centralized CORS; downstream microservices remain strictly internal (`ClusterIP`).
+* **Static SPA Offloaded to S3 + CloudFront:** `quickmunch-client` is deployed directly to a private S3 bucket fronted by CloudFront OAC (instead of running Nginx inside Kubernetes), freeing cluster RAM/CPU and providing global edge caching.
+* **Separate Media Storage & Direct Uploads:** `restaurant_service` generates 5-minute AWS S3 presigned `PUT` URLs (`restaurants/*`, `restaurant-applications/*`); browsers upload directly to S3 and read images through a dedicated CloudFront media distribution.
+* **Database-per-Service on Shared RDS:** A single private AWS RDS PostgreSQL 17 instance hosts 4 isolated logical databases (`quickmunchdb`, `quickmunch_restaurants`, `quickmunch_orders`, `keycloakdb`), each owned by a dedicated database user with Flyway-managed schemas (Liquibase-managed for Keycloak).
+* **Zero Plaintext Secrets in Git:** Production credentials live in AWS SSM Parameter Store (`SecureString`), synced into Kubernetes `Secret`s by External Secrets Operator (ESO). CI authenticates to AWS via GitHub OIDC rather than static IAM keys.
 
 ---
 
-## 🧩 Microservices
+## 🧩 Services & Frontend
 
-| Service              | Responsibility                                      | Status                        |
-| -------------------- | --------------------------------------------------- | ----------------------------- |
-| User Service         | User profiles and Keycloak-backed API authentication | Implemented; Keycloak hardening in progress |
-| Restaurant Service   | Restaurant management and related data              | Implemented                   |
-| Order Service        | Order creation, validation, persistence, and events | Implemented                   |
-| Notification Service | Order-event consumption and email delivery          | Integrated; hardening planned |
-| Payment Service      | Payment processing and transaction management       | Planned                       |
-| Menu Service         | Dedicated food/menu management                      | Under consideration           |
-| Cart Service         | Shopping cart management                            | Under consideration           |
-| Review Service       | Ratings and reviews                                 | Under consideration           |
+| Component | Directory | Port | Database / Storage | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Frontend SPA** | [`quickmunch-client/`](quickmunch-client) | Static (S3 + CloudFront) | Browser memory tokens + TanStack Query | Implemented & Deployed |
+| **API Gateway** | [`api-gateway/`](api-gateway) | `8090` | Stateless | Implemented & Deployed |
+| **User Service** | [`user_service/`](user_service) | `8081` | PostgreSQL (`quickmunchdb`, Flyway) | Implemented & Deployed |
+| **Restaurant Service** | [`restaurant_service/`](restaurant_service) | `8082` | PostgreSQL (`quickmunch_restaurants`, Flyway), Redis, RabbitMQ, AWS S3 | Implemented & Deployed |
+| **Order Service** | [`order_service/`](order_service) | `8083` | PostgreSQL (`quickmunch_orders`, Flyway), RabbitMQ | Implemented & Deployed |
+| **Notification Service** | [`notification_service/`](notification_service) | `8084` | RabbitMQ + SMTP (`JavaMailSender`) | Implemented & Deployed |
+| **Payment Service** | [`payment_service/`](payment_service) | `8080` *(planned)* | Planned (`SSLCommerz`) | Scaffold Only (excluded from prod deploy) |
 
-Separate Menu, Cart, and Review Services will be introduced only if they provide useful business boundaries.
+### Service Responsibilities
 
-### User Service
-
-The User Service handles user-related operations and provides the foundation for authentication.
-
-Current technologies and capabilities include:
-
-* Java and Spring Boot
-* Spring Security OAuth2 Resource Server
-* Keycloak as the identity provider
-* JWT bearer-token validation using the configured issuer and Keycloak JWK set
-* Conversion of Keycloak realm roles into Spring Security authorities (for example, `ROLE_CUSTOMER`)
-* Spring Data JPA and PostgreSQL for application user/profile data
-* User profile and account information
-
-The authentication migration is replacing the earlier custom JWT / direct Google OAuth2 approach. The remaining work is to finish authorization rules, verify role mappings across services, and settle the user-profile synchronization strategy.
-
-### Restaurant Service
-
-The Restaurant Service handles restaurant-related business data and operations.
-
-Its responsibilities include:
-
-* Restaurant management
-* Restaurant data persistence
-* Restaurant-related API operations
-* Supplying restaurant information to other services
-
-The Order Service communicates with this service when it needs restaurant and food-item information.
-
-### Order Service
-
-The Order Service coordinates the order creation workflow.
-
-Its current responsibilities include:
-
-* Validating relevant user and restaurant information
-* Retrieving food-item information
-* Calculating order totals
-* Creating order records
-* Managing order status and payment status fields
-* Publishing order-related events through RabbitMQ
-
-### Notification Service
-
-The Notification Service processes order events and handles email delivery.
-
-Its current implementation includes:
-
-* A RabbitMQ consumer for order-created events
-* Event deserialization into a notification DTO
-* Email delivery through Spring's `JavaMailSender`
-* A separate notification-processing component
-
-The service keeps notification processing outside the synchronous order-creation request.
-
-Future improvements include retries, duplicate-event protection, dead-letter queues, and delivery tracking.
-
-### Payment Service — Planned (SSLCommerz)
-
-The Payment Service is the next major backend capability. The current plan is to integrate **SSLCommerz** as the payment gateway, while keeping the gateway-specific implementation behind a provider integration layer.
-
-Planned responsibilities include:
-
-* Create and track payment attempts independently of order records
-* Verify order ownership and retrieve the authoritative payable amount from the Order Service
-* Initiate SSLCommerz hosted checkout sessions
-* Handle success, failure, cancellation callbacks, and IPN notifications
-* Validate transactions server-to-server using the SSLCommerz Order Validation API
-* Implement API idempotency and duplicate-notification protection
-* Track transaction identifiers and payment state transitions
-* Publish payment outcome events through RabbitMQ
-* Use a transactional outbox to avoid losing events after a database commit
-* Support reconciliation for timeouts and uncertain gateway responses
-* Add refund handling after the core payment lifecycle is reliable
-
-The browser redirect will not be treated as proof of payment. A payment will be marked successful only after server-side gateway validation confirms the transaction, amount, and currency.
+* **`api-gateway`** — Routes `/api/users/**`, `/api/restaurants/**`, `/api/restaurant-applications/**`, `/api/admin/restaurant-applications/**`, and `/api/orders/**` to cluster-internal services, validates JWTs against Keycloak, and enforces configurable CORS (`CORS_ORIGINS`).
+* **`user_service`** — Just-in-time user provisioning from Keycloak JWT `sub`/email claims (`UserSyncService`), user profiles, role records, and delivery address management.
+* **`restaurant_service`** — Restaurant, menu category, and food item CRUD; Redis read caching (`15m–30m` TTLs); S3 presigned upload URL generation (`S3Service`); restaurant-owner application workflow with admin review, transactional outbox (`OutboxEventService`), and automated Keycloak role assignment (`KeycloakAdminClient`).
+* **`order_service`** — Shopping cart management, order creation and lifecycle state transitions (`PENDING` → `CONFIRMED` → `PREPARING` → `READY` → `OUT_FOR_DELIVERY` → `DELIVERED` / `CANCELLED`), OAuth2 `client_credentials` calls to `user_service` and `restaurant_service`, and RabbitMQ order event publishing.
+* **`notification_service`** — Consumes `order.exchange` queues and sends order confirmation emails via configurable SMTP (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`).
+* **`quickmunch-client`** — React 19 + TypeScript + Vite 8 + Tailwind CSS v4 SPA with `keycloak-js` PKCE `S256` authentication, role-based dashboards (`CUSTOMER`, `RESTAURANT_OWNER`, `DELIVERY_MAN`, `ADMIN`), centralized Axios Bearer interceptor, and direct S3 presigned image upload modal.
+* **`payment_service` (Planned)** — Dedicated SSLCommerz integration with server-to-server transaction validation, idempotency keys, IPN handling, and transactional outbox events.
 
 ---
 
-## 🔄 Service Communication
+## 🔄 Service Communication & Events
 
-QuickMunch uses both synchronous and asynchronous communication, depending on the operation.
+### Synchronous HTTP (Cluster-Internal REST)
 
-### Synchronous communication
+* `quickmunch-client` → `api-gateway` (public HTTPS via Traefik) → downstream services (`ClusterIP` DNS).
+* `order_service` → `user_service` (`GET /api/users/validate`) and `restaurant_service` (`GET /api/restaurants/{id}`, `/foods`), authenticated using Spring Security OAuth2 `client_credentials` (`RestClientConfig`).
+* `restaurant_service` → Keycloak Admin REST API (`KeycloakAdminClient`) using `client_credentials` to grant `RESTAURANT_OWNER` upon application approval.
 
-REST APIs are used when a service needs an immediate response from another service.
+### Asynchronous Messaging (RabbitMQ)
 
-For example, when creating an order, the Order Service retrieves relevant user, restaurant, and food-item information before processing the order.
-
-```text
-Order Request
-     │
-     ▼
-Order Service
-     │
-     ├──► User Service
-     │       └── User validation / information
-     │
-     ├──► Restaurant Service
-     │       └── Restaurant / food information
-     │
-     ▼
-Order Persistence
-```
-
-Synchronous communication introduces dependencies on downstream service availability. Timeouts, error handling, and resilience mechanisms are important areas for improvement.
-
-### Asynchronous communication with RabbitMQ
-
-RabbitMQ is used to publish order events for downstream processing.
-
-| Component             | Name                   |
-| --------------------- | ---------------------- |
-| Exchange              | `order.exchange`       |
-| Order created         | `order.created`        |
-| Order status updated  | `order.status.updated` |
-| Order cancelled       | `order.cancelled`      |
-| Created-order queue   | `order-created`        |
-| Status-update queue   | `order-status-updated` |
-| Cancelled-order queue | `order-cancelled`      |
-
-The Notification Service currently consumes events from the created-order queue.
-
-```text
-Order Service
-     │
-     │ Publish OrderEvent
-     ▼
-order.exchange
-     │
-     │ Routing key: order.created
-     ▼
-order-created queue
-     │
-     ▼
-Notification Service
-     │
-     ▼
-Email Service
-     │
-     ▼
-Email Provider
-```
-
-Order events can contain information such as the order number, user identifier, restaurant identifier, email address, order status, total amount, delivery address, event type, and timestamp.
-
-The exchange and routing-key conventions establish the messaging structure for additional consumers and event types.
-
-**Reliability considerations:** RabbitMQ delivery alone does not guarantee exactly-once processing or successful email delivery. Production hardening will need to address duplicate events, idempotent consumers, retry policies, dead-letter queues, message durability, and reliable event publication.
+| Exchange | Routing Keys | Queues | Producer | Consumer |
+| :--- | :--- | :--- | :--- | :--- |
+| `order.exchange` | `order.created`, `order.status.updated`, `order.cancelled` | `order-created`, `order-status-updated`, `order-cancelled` | `order_service` | `notification_service` |
+| `restaurant.exchange` | `restaurant.application.submitted`, `restaurant.application.approved`, `restaurant.application.rejected` | `restaurant-application-submitted`, `restaurant-application-approved`, `restaurant-application-rejected` | `restaurant_service` *(transactional outbox)* | Planned |
 
 ---
 
-## 🔐 Authentication and Security
+## 🔐 Authentication, Authorization & Secrets
 
-Security is an important part of QuickMunch's backend design.
+### Keycloak 26 Identity & RBAC
 
-Keycloak is being used as the identity provider. Services are being configured as OAuth2 Resource Servers so Spring Security can validate bearer JWTs using Keycloak's issuer metadata/JWK endpoint. Keycloak realm roles are mapped into Spring Security authorities for role-based authorization.
+* **Realm:** `quickmunch` (self-registration enabled, default role `CUSTOMER`).
+* **Realm Roles:** `CUSTOMER`, `RESTAURANT_OWNER`, `ADMIN`, `DELIVERY_MAN` — mapped from JWT `realm_access.roles` to Spring Security `ROLE_*` authorities via `KeycloakJwtAuthenticationConverter`.
+* **OIDC Clients:**
+  * `quickmunch-client` — Public SPA client (`Standard Flow`, PKCE `S256`, `Direct Access Grants` disabled, memory-only tokens in browser).
+  * `order-service` — Confidential service-account client (`client_credentials`).
+  * `restaurant-service` — Confidential service-account client with `realm-management` roles (`manage-users`, `view-users`, `query-users`, `view-realm`).
+* **Automated Configuration:** Keycloak runs in production `start` mode behind Traefik HTTPS (`KC_PROXY_HEADERS=xforwarded`, health probes on management port `9000`). A **`keycloak-config-cli`** Kubernetes `Job` (Argo CD `PostSync` hook) idempotently reconciles `quickmunch-realm.json` from a sanitized `ConfigMap`, injecting real client secrets at runtime via `$(env:...)` substitution.
+* **Issuer vs. Internal JWKS:** Services validate JWT `iss` against the public HTTPS issuer (`KEYCLOAK_ISSUER_URI`) while fetching signing keys and tokens over fast cluster-internal DNS (`KEYCLOAK_JWK_SET_URI`, `KEYCLOAK_TOKEN_URI`, `KEYCLOAK_SERVER_URL`).
 
-The broader security roadmap includes:
+### Secrets Management
 
-* Complete and verify Keycloak authentication across protected services
-* Consistent authorization and role mapping across services
-* Decide how local application user/profile records are created or synchronized from the Keycloak subject (`sub`)
-* Secure JWT validation and issuer configuration
-* Role-based authorization where required
-* Environment-based configuration for credentials
-* Secret management for database, messaging, and email credentials
-* Input validation and consistent error responses
-* Dependency and container vulnerability scanning
-* Verification of payment-provider callbacks and webhooks
-
-Sensitive credentials must not be committed to source control. Production credentials should be managed using an appropriate secret-management mechanism.
+* **Local Development:** Untracked `.env` files (`.env` is gitignored; `quickmunch-client/.env.example` documents frontend variables).
+* **Cloud Runtime (k3s):** Terraform creates `SecureString` parameter placeholders under `/quickmunch/<env>/*` in **AWS SSM Parameter Store** (`lifecycle { ignore_changes = [value] }`). Real values are populated out-of-band via AWS CLI. **External Secrets Operator (ESO)** authenticates via the EC2 IAM Instance Profile (`ClusterSecretStore`) and syncs per-service Kubernetes `Secret`s (`external-secrets.io/v1`) into the `quickmunch` namespace.
+* **CI/CD:** Frontend deployments use **AWS IAM GitHub OIDC** (`id-token: write`, pinned to `sefaul-islam/QuickMunch` on `main`); backend CI uses scoped Docker Hub tokens and a fine-grained GitHub PAT restricted solely to `QuickMunch-GitOps`.
 
 ---
 
-## 🐳 Docker and Local Development
+## 🗄️ Database Persistence & Flyway Migrations
 
-Docker is used to package application services and supporting infrastructure into reproducible environments.
-
-The development environment includes containerized application services and PostgreSQL, with RabbitMQ supporting asynchronous messaging.
-
-The intended local topology is:
-
-```text
-Docker Compose Environment
-│
-├── User Service
-├── Restaurant Service
-├── Order Service
-├── Notification Service
-├── PostgreSQL 17 (service databases)
-├── RabbitMQ 4 (management image)
-└── Keycloak (authentication provider; local setup/configuration)
-```
-
-The exact services and configurations depend on the current Compose file.
-
-### Containerization goals
-
-* Build an image for each service
-* Keep service configuration outside application source code
-* Use environment variables for deployment-specific settings
-* Persist database data with appropriate volumes
-* Configure health checks and startup behavior
-* Optimize image sizes and build caching
-* Avoid embedding credentials in images
-* Support repeatable local builds and deployments
-
-Image size is monitored as part of the containerization process. The goal is to remove unnecessary dependencies without sacrificing maintainability, security, or debugging capability.
+* **Production Database:** Private AWS RDS PostgreSQL 17 instance (`publicly_accessible = false`, encrypted `gp3` storage, Security Group permitting port `5432` exclusively from the k3s EC2 node, TLS enforced via `?sslmode=require`).
+* **Schema Management:** `user_service`, `restaurant_service`, and `order_service` bundle **Flyway** (`spring-boot-starter-flyway` + `flyway-database-postgresql`) with versioned `src/main/resources/db/migration/V1__init.sql` scripts executed automatically before Hibernate `spring.jpa.hibernate.ddl-auto: validate`.
+  * Configurable via `FLYWAY_ENABLED` (default `true`) and `FLYWAY_BASELINE_ON_MIGRATE` (default `false`).
+  * Keycloak manages `keycloakdb` automatically via its embedded Liquibase engine.
 
 ---
 
-## ☸️ Kubernetes
+## ☁️ Cloud Infrastructure & GitOps
 
-Kubernetes will orchestrate QuickMunch in a clustered deployment environment.
+### Terraform (`QuickMunch_Infrastructure`)
+Provisioned with remote encrypted S3 state (`use_lockfile = true`) and modular architecture:
+* **`networking`** — VPC (`10.0.0.0/16`), public subnet (k3s EC2), and dual-AZ private subnets (RDS).
+* **`storage`** — Two private S3 buckets (`frontend` and `media`) with `BlockPublicAccess`, SSE-AES256, and `BucketOwnerEnforced`.
+* **`cdn`** — Two CloudFront distributions with Origin Access Control (OAC), a `cloudfront-js-2.0` `spa_rewrite` Function for React `BrowserRouter` paths, and S3 CORS rules on the media bucket for browser presigned `PUT` uploads.
+* **`security`** — EC2/RDS Security Groups (HTTP/HTTPS only on EC2; zero open SSH port `22`, accessed via AWS SSM Session Manager), least-privilege EC2 IAM Instance Profile (SSM Parameter Store read + media S3 prefix access), GitHub OIDC deploy role, and SSM `SecureString` skeletons.
+* **`database`** — Private RDS PostgreSQL 17 instance with automated backups.
+* **`compute`** — Ubuntu 24.04 EC2 instance (`t3a.large`, encrypted 40 GB `gp3`, Elastic IP, IMDSv2 enforced) with `user_data` bootstrapping **k3s**, **Helm 3**, **External Secrets Operator**, **cert-manager**, **Argo CD**, and the root `quickmunch-root` Argo CD `Application`.
 
-The current deployment direction is to build a Kubernetes cluster using **kubeadm** and deploy the services into it.
-
-Planned capabilities include:
-
-* Namespaces for environment and resource organization
-* Deployments and Services for application workloads
-* Kubernetes DNS for service discovery
-* Ingress for external HTTP/HTTPS access
-* ConfigMaps and Secrets for configuration
-* Readiness, liveness, and startup probes where appropriate
-* Rolling updates and rollback strategies
-* Resource requests and limits
-* Horizontal Pod Autoscaling where supported by metrics
-* Persistent storage for stateful components
-* Network policies and access restrictions
-
-The design does not require a separate Eureka service registry or Spring Cloud API Gateway. Kubernetes Services and cluster DNS will provide service discovery within the cluster.
-
-Kubernetes manifests, cluster provisioning, and deployment automation remain part of the roadmap.
+### GitOps (`QuickMunch-GitOps`)
+Argo CD reconciles the cluster declaratively using the **App-of-Apps** pattern with ordered Sync Waves:
+1. **Wave `-3` (`platform/`):** `quickmunch` Namespace, `cert-manager` Let's Encrypt `ClusterIssuer` (Traefik HTTP-01), ESO `ClusterSecretStore`.
+2. **Wave `-2` (`secrets/`):** 7 least-privilege `ExternalSecret` manifests syncing AWS SSM parameters into Kubernetes `Secret`s.
+3. **Wave `-1` (`data-services/`):** Redis (`Deployment`, `128mb` cap), RabbitMQ (`StatefulSet` + PVC + TCP `5672` probe), Keycloak 26 (`Deployment` + HTTPS Ingress + `keycloak-config-cli` `PostSync` Job).
+4. **Wave `0` (`apps/overlays/prod/`):** Kustomize overlay bundling all 5 Spring Boot services (with `/actuator/health/liveness` & `readiness` probes, container-aware `JAVA_OPTS`, and `configMapGenerator`), `api-gateway` HTTPS Ingress, and CI-managed immutable image tags.
 
 ---
 
-## 🏗️ Infrastructure as Code
+## 🔁 CI/CD Pipelines
 
-Terraform will define and manage infrastructure declaratively.
+Two independent GitHub Actions workflows live in [`.github/workflows/`](.github/workflows):
 
-The goal is to make infrastructure reproducible, reviewable, and easier to maintain instead of relying entirely on manual cloud-console operations.
+### 1. Frontend CI/CD ([`frontend-ci.yml`](.github/workflows/frontend-ci.yml))
+* **Triggers:** PRs/pushes to `main` touching `quickmunch-client/**`, or manual `workflow_dispatch`.
+* **Stages:** `npm ci` → `npm run lint` → `npm test` (Vitest) → `npm run build` (Vite) → on `main`, assumes AWS IAM role via GitHub OIDC → syncs `dist/assets/` (`immutable`, 1-year cache), root static files, and `dist/index.html` (`no-cache`) to S3 → invalidates CloudFront (`/index.html`, `/`).
 
-Potential infrastructure components include:
+### 2. Backend CI/CD ([`backend-ci.yml`](.github/workflows/backend-ci.yml))
+* **Triggers:** PRs/pushes to `main` touching any backend service directory, or manual `workflow_dispatch` with service selector (`all` or individual service).
+* **Stages:**
+  1. `dorny/paths-filter` detects changed microservices and generates a parallel matrix.
+  2. Runs `./mvnw test -B` on Java 21 (Temurin) for every changed service.
+  3. On `main`, builds multi-stage layered `jlink` Docker images (`alpine:3.21`, non-root `app` user) with Buildx GHA caching and pushes `<dockerhub-user>/quickmunch-<service>:sha-<7char>` to Docker Hub.
+  4. Checks out `QuickMunch-GitOps`, updates `apps/overlays/prod/kustomization.yaml` image tags atomically, and pushes to `main` so Argo CD rolls out the new pods.
 
-* Cloud compute instances
-* Virtual networking and subnets
-* Security groups and access rules
-* Load balancing and ingress-related infrastructure
-* Kubernetes cluster nodes
-* Supporting storage and networking resources
-* Remote Terraform state and state locking
+### Required GitHub Actions Configuration (`QuickMunch` Repo)
 
-The infrastructure will be designed incrementally, with attention to state management, least-privilege permissions, cost control, and resource lifecycle management.
-
-The final cloud architecture and automated provisioning workflow are still under development.
-
----
-
-## 🔁 CI/CD
-
-GitHub Actions is the intended CI/CD platform for automating application validation, image publishing, and deployment.
-
-The target workflow is:
-
-```text
-Developer Push / Pull Request
-             │
-             ▼
-        GitHub Actions
-             │
-             ├── Compile and Build
-             ├── Run Unit Tests
-             ├── Run Integration Tests
-             ├── Analyze Code Quality
-             ├── Scan Dependencies
-             ├── Build Docker Images
-             ├── Scan Container Images
-             └── Publish Versioned Images
-                         │
-                         ▼
-                Container Registry
-                         │
-                         ▼
-                 Kubernetes Deploy
-                         │
-                         ▼
-                 Health Verification
-```
-
-Planned integrations include:
-
-* GitHub Actions for workflow automation
-* JUnit for automated Java testing
-* SonarQube for code-quality analysis
-* Trivy for vulnerability scanning
-* A container registry for versioned images
-* Kubernetes deployment automation
-
-The workflow describes the target pipeline. Individual stages should be marked complete only after they have been implemented and verified.
+| Type | Name | Purpose |
+| :--- | :--- | :--- |
+| **Secret** | `AWS_FRONTEND_DEPLOY_ROLE_ARN` | Terraform OIDC IAM role ARN for S3 + CloudFront deploy |
+| **Secret** | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | Docker Hub registry authentication |
+| **Secret** | `GITOPS_PAT` | Fine-grained PAT (`Contents: Read & Write`) scoped only to `QuickMunch-GitOps` |
+| **Variable** | `AWS_REGION` | AWS region (e.g., `ap-south-1`) |
+| **Variable** | `FRONTEND_S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` | Terraform outputs for frontend S3 sync & CDN invalidation |
+| **Variable** | `VITE_API_BASE_URL`, `VITE_KEYCLOAK_URL`, `VITE_MEDIA_BASE_URL` | Production HTTPS URLs baked into Vite bundle |
 
 ---
 
 ## 🛠️ Technology Stack
 
-| Category               | Technologies                             |
-| ---------------------- | ---------------------------------------- |
-| Language               | Java                                     |
-| Backend Framework      | Spring Boot                              |
-| Identity and Security  | Keycloak, Spring Security OAuth2 Resource Server, JWT |
-| Persistence            | Spring Data JPA, Hibernate               |
-| Database               | PostgreSQL                               |
-| API Communication      | REST APIs                                |
-| Messaging              | RabbitMQ                                 |
-| Email                  | Spring `JavaMailSender`                  |
-| Payment Gateway        | SSLCommerz — planned                     |
-| Containerization       | Docker, Docker Compose                   |
-| Orchestration          | Kubernetes, kubeadm                      |
-| Service Discovery      | Kubernetes Services and DNS              |
-| Infrastructure as Code | Terraform                                |
-| CI/CD                  | GitHub Actions                           |
-| Testing                | JUnit; broader automated testing planned |
-| Code Quality           | SonarQube — planned integration          |
-| Security Scanning      | Trivy — planned integration              |
-
-Additional technologies such as Redis, a payment provider, and dedicated observability tooling may be introduced when they address a specific architectural requirement.
+| Category | Technologies |
+| :--- | :--- |
+| **Backend** | Java 21, Spring Boot 4.1.1 / 4.2.0, Spring Cloud Gateway Server WebMVC, Spring Data JPA / Hibernate, Spring Security OAuth2, Spring Actuator |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, TanStack Query v5, Axios, `keycloak-js` 26 |
+| **Identity & Auth** | Keycloak 26, OIDC Authorization Code + PKCE (`S256`), OAuth2 `client_credentials`, `keycloak-config-cli` |
+| **Databases & Messaging** | PostgreSQL 17 (AWS RDS), Flyway 12, Redis 7, RabbitMQ 4 |
+| **AWS Services** | EC2, VPC, RDS, S3 (OAC + Presigned URLs), CloudFront, IAM / GitHub OIDC, SSM Parameter Store & Session Manager |
+| **Containers & Orchestration** | Docker (multi-stage `jlink` custom JRE on Alpine 3.21), Docker Compose, Kubernetes (`k3s`), Traefik, `cert-manager`, External Secrets Operator, Kustomize |
+| **IaC & CI/CD** | Terraform (`>= 1.10`), GitHub Actions, Docker Hub, Argo CD (GitOps) |
+| **Testing** | JUnit 5, Spring Boot Test, H2 (`MODE=PostgreSQL` Flyway validation tests), Vitest, Testing Library |
 
 ---
 
-## 📁 Project Structure
-
-The repository is organized around independently developed services and supporting infrastructure. The exact directory layout may evolve as the project grows.
-
-An illustrative structure is:
+## 📁 Repository Structure
 
 ```text
-quickmunch/
-│
-├── user-service/
-│   ├── src/
-│   ├── Dockerfile
-│   └── pom.xml
-│
-├── restaurant-service/
-│   ├── src/
-│   ├── Dockerfile
-│   └── pom.xml
-│
-├── order-service/
-│   ├── src/
-│   ├── Dockerfile
-│   └── pom.xml
-│
-├── notification-service/
-│   ├── src/
-│   ├── Dockerfile
-│   └── pom.xml
-│
-├── payment-service/              # Planned
-│
-├── infrastructure/
-│   └── terraform/
-│
-├── kubernetes/
-│   ├── namespaces/
-│   ├── deployments/
-│   ├── services/
-│   ├── config/
-│   └── ingress/
-│
-├── .github/
-│   └── workflows/
-│
-├── compose.yaml                  # If maintained at repository root
+QuickMunch/
+├── .github/workflows/
+│   ├── backend-ci.yml            # Path-filtered Maven tests, Docker Hub push, GitOps tag bump
+│   └── frontend-ci.yml           # ESLint, Vitest, Vite build, OIDC S3 + CloudFront deploy
+├── api-gateway/                  # Spring Cloud Gateway WebMVC (:8090) + CORS & JWT config
+├── user_service/                 # User profiles, JIT Keycloak sync, addresses, Flyway (:8081)
+├── restaurant_service/           # Restaurants, menus, applications, Redis, S3, Outbox, Flyway (:8082)
+├── order_service/                # Cart, orders, OAuth2 RestClient, RabbitMQ producer, Flyway (:8083)
+├── notification_service/         # RabbitMQ order consumer + SMTP email delivery (:8084)
+├── payment_service/              # Spring Boot scaffold (SSLCommerz planned)
+├── quickmunch-client/            # React 19 + Vite SPA (deployed to S3 + CloudFront)
+├── docs/
+│   ├── API_ARCHITECTURE.md       # Frontend API pipeline & TanStack Query architecture
+│   └── AUTHENTICATION.md         # Frontend Keycloak PKCE integration guide
+├── docker-compose.yml            # Local infrastructure & core backend Compose stack
+├── init-databases.sql            # Local PostgreSQL database initialization script
+├── AGENTS.md                     # Architectural and engineering guidelines
 └── README.md
 ```
 
-This is a reference layout, not a guarantee of the repository's exact current file structure.
-
 ---
 
-## 🚀 Getting Started
+## 🚀 Local Development & Testing
 
 ### Prerequisites
+* Java 21 (or Docker Engine + Docker Compose)
+* Node.js 22+ & npm (for `quickmunch-client`)
+* Maven Wrapper (`./mvnw` is included in every backend service)
 
-Install the following tools before running the services:
-
-* JDK compatible with the project's Spring Boot version
-* Maven, or use the included Maven Wrapper
-* Docker Engine
-* Docker Compose
-
-PostgreSQL and RabbitMQ can be run as containers rather than installed directly on the host.
-
-### 1. Clone the repository
-
+### 1. Start Local Infrastructure
 ```bash
-git clone https://github.com/sefaul-islam/QuickMunch.git
-cd QuickMunch
+docker compose up -d postgres redis rabbitmq keycloak
 ```
+*(Note: [`docker-compose.yml`](docker-compose.yml) spins up PostgreSQL 17 with [`init-databases.sql`](init-databases.sql), Redis 7, RabbitMQ 4, Keycloak 26 on port `8180`, and core backend services. `api-gateway` and `quickmunch-client` are typically run directly during local development.)*
 
-Ensure that the repository URL and capitalization match the actual GitHub repository.
-
-### 2. Configure environment variables
-
-Configure the database, RabbitMQ, authentication, and email settings required by the services you want to run.
-
-Typical configuration categories include:
-
-```text
-DATABASE_URL
-DATABASE_USERNAME
-DATABASE_PASSWORD
-
-RABBITMQ_HOST
-RABBITMQ_PORT
-RABBITMQ_USERNAME
-RABBITMQ_PASSWORD
-
-KEYCLOAK_ISSUER_URI
-KEYCLOAK_JWK_SET_URI
-
-MAIL_HOST
-MAIL_PORT
-MAIL_USERNAME
-MAIL_PASSWORD
-```
-
-These are illustrative variable names. Use the actual names expected by each service's configuration.
-
-Keep secrets in an untracked local environment file or another appropriate secret store. Do not commit real credentials.
-
-### 3. Start the development environment
-
-If the repository's Compose configuration is available at the root:
-
+### 2. Run Backend Services & Tests
+Run any service's full test suite (including `FlywaySchemaMigrationTest` and `ActuatorProbesTest` where applicable):
 ```bash
-docker compose up --build
+./api-gateway/mvnw -f api-gateway/pom.xml test
+./user_service/mvnw -f user_service/pom.xml test
+./restaurant_service/mvnw -f restaurant_service/pom.xml test
+./order_service/mvnw -f order_service/pom.xml test
+./notification_service/mvnw -f notification_service/pom.xml test
 ```
 
-To run the environment in the background:
-
+### 3. Run the Frontend Locally
 ```bash
-docker compose up --build -d
+cd quickmunch-client
+cp .env.example .env   # Configure local VITE_API_BASE_URL, VITE_KEYCLOAK_URL, VITE_MEDIA_BASE_URL
+npm ci
+npm run lint
+npm test
+npm run dev
 ```
-
-Check service status and logs:
-
-```bash
-docker compose ps
-docker compose logs -f
-```
-
-### 4. Run an individual service
-
-For a Maven-based service, navigate to its directory and run:
-
-```bash
-./mvnw spring-boot:run
-```
-
-If Maven is installed globally, use:
-
-```bash
-mvn spring-boot:run
-```
-
-Make sure the service's required database, messaging infrastructure, and environment variables are configured before starting it.
-
-### 5. Configure Keycloak authentication
-
-Configure the Keycloak realm, clients, users, and roles required by the application. Each Spring Boot resource server must use the correct Keycloak issuer URI (and, where explicitly configured, the corresponding JWK Set URI). The local issuer commonly follows this pattern:
-
-```text
-http://localhost:8080/realms/<realm-name>
-```
-
-Use the actual realm and deployment URL from your environment. Do not hardcode production URLs or commit client secrets and other credentials.
-
-**Note:** Exact service ports, API endpoints, Compose commands, and environment-variable names should be documented from the current implementation rather than assumed from this overview.
 
 ---
 
-## 🗺️ Development Roadmap
+## 🗺️ Roadmap
 
-### Phase 1 — Core Backend Services
+### Completed Milestones
+* [x] Core microservices (`api-gateway`, `user_service`, `restaurant_service`, `order_service`, `notification_service`)
+* [x] React 19 SPA (`quickmunch-client`) with Keycloak PKCE `S256`, role dashboards, cart, and order flows
+* [x] Redis caching, S3 presigned media uploads, and transactional outbox (`restaurant_service`)
+* [x] Flyway database migrations (`V1__init.sql`) + Hibernate `ddl-auto: validate` across all JPA services
+* [x] Multi-stage custom `jlink` Alpine Dockerfiles & Kubernetes Actuator liveness/readiness probes
+* [x] Terraform AWS infrastructure (`QuickMunch_Infrastructure`) with VPC, RDS, private S3 + CloudFront OAC, SSM, OIDC, and EC2 `k3s` bootstrap
+* [x] GitOps deployment (`QuickMunch-GitOps`) with Argo CD App-of-Apps, External Secrets Operator, `cert-manager`, and `keycloak-config-cli`
+* [x] GitHub Actions CI/CD workflows for both frontend (S3 + CloudFront) and backend (Docker Hub + GitOps)
 
-* [x] Implement User Service foundation and user/profile persistence
-* [x] Implement Restaurant Service
-* [x] Implement Order Service
-* [x] Implement Notification Service foundation
-* [x] Integrate RabbitMQ with the order workflow
-* [x] Establish order-created event consumption and email delivery
-* [x] Run the core services with PostgreSQL and RabbitMQ in the local containerized environment
-* [ ] Expand automated test coverage across services
-* [ ] Standardize validation and error responses
-* [ ] Document service APIs and configuration
-
-### Phase 2 — Authentication and Authorization (Current Priority)
-
-* [x] Set up Keycloak realm and create test users
-* [x] Configure Spring Security OAuth2 Resource Server to validate Keycloak JWTs
-* [x] Configure issuer/JWK-based token verification
-* [x] Implement Keycloak realm-role to Spring Security authority conversion
-* [ ] Finalize authorization rules and test customer / restaurant-owner / delivery roles
-* [ ] Apply and verify consistent JWT validation in every protected service
-* [ ] Decide and implement just-in-time local user creation/profile synchronization using the Keycloak `sub` claim
-* [ ] Verify service-to-service authentication for trusted internal calls
-* [ ] Remove obsolete custom JWT / Google OAuth2 authentication code where no longer needed
-
-### Phase 3 — Reliable Distributed Communication
-
-* [x] Establish synchronous REST communication between core services
-* [x] Configure order exchange and routing-key conventions
-* [x] Connect order-created events to the notification workflow
-* [ ] Complete and test status-update and cancellation consumers
-* [ ] Add idempotent event processing
-* [ ] Configure retries and dead-letter queues
-* [ ] Improve timeout and downstream-failure handling
-* [ ] Evaluate the transactional outbox pattern for reliable event publication
-
-### Phase 4 — Payment Processing (Next Major Feature)
-
-* [ ] Define payment entities, transaction attempts, and payment state machine
-* [ ] Create the Payment Service and PostgreSQL schema
-* [ ] Implement secure order lookup/ownership and authoritative amount verification
-* [ ] Integrate SSLCommerz sandbox session initiation and hosted checkout
-* [ ] Implement success, failure, and cancellation return endpoints
-* [ ] Implement the IPN endpoint and server-side transaction validation
-* [ ] Verify transaction ID, amount, currency, and gateway validation status
-* [ ] Add idempotency keys for payment initiation
-* [ ] Protect against duplicate IPN/callback processing and concurrent payment attempts
-* [ ] Model pending, successful, failed, cancelled, and unknown outcomes safely
-* [ ] Publish payment events through RabbitMQ
-* [ ] Implement the transactional outbox and idempotent event consumption
-* [ ] Add reconciliation for uncertain/time-out transactions
-* [ ] Add refund support after the primary flow is tested
-* [ ] Test successful, failed, cancelled, duplicated, delayed, and interrupted payment scenarios
-
-### Phase 5 — Containerization and Local Infrastructure
-
-* [ ] Standardize Dockerfiles across services
-* [ ] Finalize Docker Compose configuration
-* [ ] Externalize configuration and secrets
-* [ ] Add appropriate container health checks
-* [ ] Optimize image sizes and build caching
-* [ ] Test clean startup and recovery behavior
-
-### Phase 6 — Kubernetes Deployment
-
-* [ ] Provision a kubeadm cluster
-* [ ] Configure namespaces and networking
-* [ ] Deploy application services
-* [ ] Configure Kubernetes Services and DNS
-* [ ] Configure Ingress
-* [ ] Configure ConfigMaps and Secrets
-* [ ] Add health probes and resource limits
-* [ ] Implement and test rolling deployments
-* [ ] Validate scaling and recovery behavior
-
-### Phase 7 — Terraform and Cloud Infrastructure
-
-* [ ] Define reusable Terraform configurations
-* [ ] Configure networking and compute resources
-* [ ] Configure remote state and state locking
-* [ ] Provision infrastructure through Terraform
-* [ ] Automate cluster infrastructure where appropriate
-* [ ] Document infrastructure costs and teardown procedures
-
-### Phase 8 — CI/CD and Security
-
-* [ ] Build GitHub Actions workflows
-* [ ] Run automated tests during pull requests
-* [ ] Build and version container images
-* [ ] Publish images to a container registry
-* [ ] Integrate SonarQube
-* [ ] Integrate Trivy
-* [ ] Secure deployment credentials
-* [ ] Automate Kubernetes deployments
-* [ ] Verify deployments through health checks
-
-### Phase 9 — Production Readiness
-
-* [ ] Centralize application logs
-* [ ] Collect metrics and configure monitoring
-* [ ] Introduce distributed tracing
-* [ ] Configure alerting
-* [ ] Define database backup and recovery procedures
-* [ ] Perform load and failure testing
-* [ ] Review service authentication and network security
-* [ ] Test message redelivery and duplicate-event handling
-* [ ] Document operational procedures and troubleshooting
+### Upcoming Engineering Work
+* [ ] Implement `payment_service` with SSLCommerz hosted checkout, server-side validation, idempotency, and transactional outbox
+* [ ] Implement `delivery-service` and real-time order tracking
+* [ ] Complete `order.status.updated`, `order.cancelled`, and `restaurant.exchange` email notifications + RabbitMQ retries & dead-letter queues
+* [ ] Add distributed lock (`ShedLock` / `SKIP LOCKED`) for `restaurant_service` outbox relay before horizontal scaling
+* [ ] Add Redis authentication, API Gateway rate limiting, and explicit `RestClient` timeouts/circuit breakers
+* [ ] Add Trivy container scanning in CI and observability stack (Prometheus/Grafana + centralized logging)
 
 ---
 
-## 🎓 Engineering Goals
+## 📚 Documentation
 
-QuickMunch is intended to demonstrate practical engineering beyond building endpoints.
-
-The project emphasizes understanding the trade-offs involved in a distributed system, including:
-
-* **Service boundaries:** Separating business capabilities without creating unnecessary microservices.
-* **Data ownership:** Keeping persistence responsibilities clear between services.
-* **Communication:** Choosing REST for request-response operations and messaging for asynchronous work.
-* **Consistency:** Managing order and payment state transitions across independent services.
-* **Reliability:** Handling retries, timeouts, duplicate messages, and partial failures.
-* **Security:** Protecting credentials, validating identity, and verifying external payment events.
-* **Deployment:** Creating repeatable container builds and controlled Kubernetes rollouts.
-* **Automation:** Using infrastructure as code and CI/CD to reduce manual operational work.
-* **Observability:** Making application behavior diagnosable through logs, metrics, and traces.
-
-These concerns will be addressed incrementally as the project moves from a working microservices backend toward a more reliable deployment.
-
----
-
-## 🎯 Immediate Development Focus
-
-The current implementation order is intentionally focused. Avoid starting Kubernetes or Terraform deployment work before the application security and payment workflows are stable.
-
-1. **Finish Keycloak integration:** complete role-based authorization, validate tokens in each service, and settle how Keycloak identities map to local user records.
-2. **Build the Payment Service:** implement the payment data model and state machine, then integrate SSLCommerz sandbox checkout and server-side validation.
-3. **Make payment events reliable:** add idempotency, duplicate IPN protection, a transactional outbox, and idempotent RabbitMQ consumers.
-4. **Test failure scenarios:** cover gateway timeouts, duplicate callbacks, failed payments, delayed notifications, and service restarts.
-5. **Return to platform engineering:** strengthen automated tests and local container behavior, then move to Kubernetes, Terraform, and GitHub Actions.
-
-### Payment architecture decisions
-
-* The Payment Service owns payment records and payment status; the Order Service owns order records and order status.
-* The Payment Service must not write directly to the Order Service database.
-* The payable amount must come from trusted order data, never from a frontend-supplied amount.
-* A browser redirect is not proof of payment. Validate the transaction with SSLCommerz from the backend before marking it successful.
-* Publish payment outcomes through RabbitMQ; use an outbox to avoid losing events between database commits and message publication.
-* Treat timeouts as potentially uncertain outcomes and reconcile with the gateway before creating another charge.
-
----
-
-## 📊 Current Project Status
-
-QuickMunch has progressed beyond its initial single-service stage.
-
-### Implemented foundations
-
-* User Service with user/profile persistence and Keycloak-based JWT authentication integration in progress
-* Keycloak realm, test-user setup, issuer/JWK configuration, and role conversion work
-* Restaurant Service
-* Order Service with order validation and lifecycle handling
-* RabbitMQ order-event integration (`order.exchange` and order routing keys)
-* Notification Service consuming order-created events and sending emails
-* Local Docker environment using PostgreSQL 17 and RabbitMQ 4
-
-### Major work remaining
-
-* Finish Keycloak authorization and cross-service security verification
-* Payment Service and SSLCommerz integration
-* Stronger automated testing and distributed failure handling
-* Kubernetes deployment and Ingress
-* Terraform-managed infrastructure
-* Automated CI/CD and security scanning
-* Monitoring, observability, and operational hardening
-
-The project is under active development. Completed application features should not be confused with production deployment or operational readiness; those are separate engineering milestones.
+* [Frontend API Architecture](docs/API_ARCHITECTURE.md)
+* [Frontend Authentication & Keycloak PKCE](docs/AUTHENTICATION.md)
+* [Engineering & Architecture Guidelines](AGENTS.md)
 
 ---
 
 ## 📜 License
 
-No license has been specified yet. Until a license is added to the repository, the project's reuse and redistribution terms should not be assumed.
+No license has been specified yet.
