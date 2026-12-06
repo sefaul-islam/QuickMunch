@@ -81,4 +81,11 @@ export const ordersApi = {
     );
     return response.data;
   },
+
+  cancelOrder: async (orderId: number | string): Promise<OrderConfirmationResponse> => {
+    const response = await apiClient.patch<OrderConfirmationResponse>(
+      API_ENDPOINTS.ORDERS.CANCEL(orderId),
+    );
+    return response.data;
+  },
 };

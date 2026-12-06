@@ -53,6 +53,9 @@ const AdminRestaurantApplicationDetailPage = lazy(() =>
 const UnauthorizedPage = lazy(() =>
   import('./pages/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage }))
 );
+const PaymentResultPage = lazy(() =>
+  import('./pages/PaymentResultPage').then((m) => ({ default: m.PaymentResultPage }))
+);
 
 const PageLoader = () => (
   <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
@@ -149,6 +152,11 @@ export function App() {
                       </ProtectedRoute>
                     }
                   />
+
+                  {/* SSLCommerz Payment Return Pages */}
+                  <Route path="payment/success" element={<PaymentResultPage outcome="success" />} />
+                  <Route path="payment/fail" element={<PaymentResultPage outcome="fail" />} />
+                  <Route path="payment/cancel" element={<PaymentResultPage outcome="cancel" />} />
 
                   {/* Access Restricted */}
                   <Route path="unauthorized" element={<UnauthorizedPage />} />

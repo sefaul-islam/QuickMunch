@@ -16,6 +16,8 @@ public final class RestaurantMapper {
                 .description(request.description())
                 .phoneNumber(request.phoneNumber())
                 .address(request.address())
+                .latitude(request.latitude())
+                .longitude(request.longitude())
                 .imageUrl(request.imageUrl())
                 .build();
     }
@@ -32,7 +34,9 @@ public final class RestaurantMapper {
                 restaurant.getIsActive(),
                 restaurant.getIsOpen(),
                 restaurant.getCreatedAt(),
-                restaurant.getUpdatedAt()
+                restaurant.getUpdatedAt(),
+                restaurant.getLatitude(),
+                restaurant.getLongitude()
         );
     }
 }

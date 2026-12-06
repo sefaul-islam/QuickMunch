@@ -26,6 +26,13 @@ export const AppLayout: React.FC = () => {
       label: addr.label || 'Saved Address',
       street: addr.street,
       neighborhood: [addr.city, addr.state].filter(Boolean).join(', ') || addr.street,
+      city: addr.city,
+      state: addr.state,
+      postalCode: addr.zipCode,
+      country: addr.country,
+      ...(addr.latitude != null && addr.longitude != null
+        ? { latitude: addr.latitude, longitude: addr.longitude }
+        : {}),
     }));
   }, [user]);
 

@@ -1,9 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { MapPin, CheckCircle2, AlertCircle, ShoppingBag, ArrowRight } from 'lucide-react';
+import { MapPin, CheckCircle2, AlertCircle, ShoppingBag, ArrowRight, CreditCard } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { AddressAutocompleteInput } from '../ui/AddressAutocompleteInput';
 import { useCreateOrderMutation } from '../../hooks/queries/useOrderQueries';
+import { useInitiatePaymentMutation } from '../../hooks/queries/usePaymentQueries';
+import { generateIdempotencyKey, redirectToGateway } from '../../api/payments';
+import type { PlaceSuggestion } from '../../api/places';
 import { ApiError } from '../../api/apiError';
 import type { UserProfile } from '../../auth/AuthContext';
 import type { CartItem, DeliveryAddress } from '../../types';
@@ -39,11 +43,15 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
 }) => {
   const savedAddresses = useMemo(() => user?.addresses ?? [], [user]);
   const initialSavedAddress = useMemo(
-    () => savedAddresses.find((a) => String(a.id) === currentAddress?.id) ?? savedAddresses[0],
+    () =>
+      currentAddress
+        ? savedAddresses.find((a) => String(a.id) === currentAddress.id)
+        : savedAddresses[0],
     [savedAddresses, currentAddress],
   );
 
   const createOrderMutation = useCreateOrderMutation();
+  const initiatePaymentMutation = useInitiatePaymentMutation();
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(
     initialSavedAddress?.id ?? null,
@@ -55,17 +63,32 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
     initialSavedAddress?.street || currentAddress?.street || '',
   );
   const [city, setCity] = useState(
-    initialSavedAddress?.city || currentAddress?.neighborhood || '',
+    initialSavedAddress?.city || currentAddress?.city || currentAddress?.neighborhood || '',
   );
-  const [stateVal, setStateVal] = useState(initialSavedAddress?.state || '');
-  const [postalCode, setPostalCode] = useState(initialSavedAddress?.zipCode || '');
-  const [country, setCountry] = useState(initialSavedAddress?.country || '');
+  const [stateVal, setStateVal] = useState(
+    initialSavedAddress?.state || currentAddress?.state || '',
+  );
+  const [postalCode, setPostalCode] = useState(
+    initialSavedAddress?.zipCode || currentAddress?.postalCode || '',
+  );
+  const [country, setCountry] = useState(
+    initialSavedAddress?.country || currentAddress?.country || '',
+  );
+  const [dropoffLat, setDropoffLat] = useState<number | null>(
+    initialSavedAddress?.latitude ?? currentAddress?.latitude ?? null,
+  );
+  const [dropoffLng, setDropoffLng] = useState<number | null>(
+    initialSavedAddress?.longitude ?? currentAddress?.longitude ?? null,
+  );
+  const [addressSearch, setAddressSearch] = useState('');
   const [recipientName, setRecipientName] = useState(
     [user?.firstName, user?.lastName].filter(Boolean).join(' '),
   );
   const [recipientPhoneNumber, setRecipientPhoneNumber] = useState(user?.phoneNumber || '');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderConfirmationResponse | null>(null);
 
   const handleSelectSavedAddress = (addressId: number) => {
@@ -78,6 +101,32 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
     setStateVal(found.state || '');
     setPostalCode(found.zipCode || '');
     setCountry(found.country || '');
+    setDropoffLat(found.latitude ?? null);
+    setDropoffLng(found.longitude ?? null);
+    setAddressSearch('');
+    setValidationError(null);
+  };
+
+  const handleSelectPlace = (place: PlaceSuggestion) => {
+    setSelectedAddressId(null);
+    setAddressSearch(place.displayName || place.mainText || '');
+    if (place.street || place.mainText || place.displayName) {
+      setStreet(place.street || place.mainText || place.displayName);
+    }
+    if (place.city) {
+      setCity(place.city);
+    }
+    if (place.state) {
+      setStateVal(place.state);
+    }
+    if (place.postalCode) {
+      setPostalCode(place.postalCode);
+    }
+    if (place.country) {
+      setCountry(place.country);
+    }
+    setDropoffLat(place.latitude ?? null);
+    setDropoffLng(place.longitude ?? null);
     setValidationError(null);
   };
 
@@ -103,15 +152,53 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
           recipientName: recipientName.trim() || undefined,
           recipientPhoneNumber: recipientPhoneNumber.trim(),
           deliveryInstructions: deliveryInstructions.trim() || undefined,
+          ...(dropoffLat != null && dropoffLng != null
+            ? { latitude: dropoffLat, longitude: dropoffLng }
+            : {}),
         },
       });
       setConfirmedOrder(order);
+      setPaymentIdempotencyKey(generateIdempotencyKey(`order-${order.id}`));
+      setPaymentError(null);
       onOrderSuccess(order);
     } catch (err) {
       if (err instanceof ApiError) {
         setValidationError(err.message);
       } else {
         setValidationError('Unable to place your order. Please try again.');
+      }
+    }
+  };
+
+  const handleProceedToPayment = async () => {
+    if (!confirmedOrder) return;
+    setPaymentError(null);
+
+    const key = paymentIdempotencyKey ?? generateIdempotencyKey(`order-${confirmedOrder.id}`);
+    setPaymentIdempotencyKey(key);
+
+    try {
+      const response = await initiatePaymentMutation.mutateAsync({
+        idempotencyKey: key,
+        payload: {
+          orderId: confirmedOrder.id,
+          customerName: recipientName.trim() || undefined,
+          customerPhone: recipientPhoneNumber.trim() || undefined,
+          customerAddress: street.trim() || undefined,
+          customerCity: city.trim() || undefined,
+          customerCountry: country.trim() || undefined,
+        },
+      });
+      if (!response.gatewayPageUrl) {
+        setPaymentError('Payment gateway did not return a checkout URL. Please try again.');
+        return;
+      }
+      redirectToGateway(response.gatewayPageUrl);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setPaymentError(err.message);
+      } else {
+        setPaymentError('Unable to connect to SSLCommerz payment gateway. You can retry from your dashboard.');
       }
     }
   };
@@ -125,7 +212,7 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
       title={confirmedOrder ? 'Order Confirmed' : 'Complete Your Order'}
       description={
         confirmedOrder
-          ? 'Your order has been sent to the kitchen.'
+          ? 'Your order has been created. Complete payment securely via SSLCommerz.'
           : 'Confirm your delivery details to place your order from your saved cart.'
       }
       maxWidth="lg"
@@ -140,6 +227,7 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
               </p>
               <p className="text-charcoal-muted">
                 Status: <strong className="text-charcoal">{confirmedOrder.status}</strong> •{' '}
+                Payment: <strong className="text-amber-700">{confirmedOrder.paymentStatus}</strong> •{' '}
                 {confirmedOrder.items.length}{' '}
                 {confirmedOrder.items.length === 1 ? 'dish' : 'dishes'} • Total:{' '}
                 <strong className="text-primary tabular-nums">
@@ -149,9 +237,20 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-cream-border">
+          {paymentError && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-700"
+            >
+              <AlertCircle size={15} className="shrink-0" />
+              <span>{paymentError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-cream-border">
             {onViewOrders && (
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
@@ -162,9 +261,21 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
                 View Dashboard
               </Button>
             )}
-            <Button variant="primary" size="sm" onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               Done
             </Button>
+            {confirmedOrder.paymentStatus !== 'PAID' && confirmedOrder.status !== 'CANCELLED' && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={initiatePaymentMutation.isPending}
+                leftIcon={<CreditCard size={15} />}
+                onClick={handleProceedToPayment}
+              >
+                Pay Now with SSLCommerz
+              </Button>
+            )}
           </div>
         </div>
       ) : (
@@ -203,6 +314,26 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
             </div>
           )}
 
+          {/* Address search bar for autocomplete + GPS coordinates */}
+          <div className="space-y-1">
+            <label htmlFor="checkout-address-search" className="text-xs font-semibold text-charcoal block">
+              Search Delivery Location (Auto-fills Address &amp; GPS Pin)
+            </label>
+            <AddressAutocompleteInput
+              id="checkout-address-search"
+              value={addressSearch}
+              onChange={setAddressSearch}
+              onSelectPlace={handleSelectPlace}
+              latitude={dropoffLat}
+              longitude={dropoffLng}
+              onClearCoordinates={() => {
+                setDropoffLat(null);
+                setDropoffLng(null);
+              }}
+              placeholder="Search street, building, or neighborhood..."
+            />
+          </div>
+
           {/* Address form fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
@@ -217,6 +348,8 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
                 onChange={(e) => {
                   setStreet(e.target.value);
                   setSelectedAddressId(null);
+                  setDropoffLat(null);
+                  setDropoffLng(null);
                 }}
                 required
               />
@@ -234,6 +367,8 @@ const CheckoutModalContent: React.FC<CheckoutModalProps> = ({
                 onChange={(e) => {
                   setCity(e.target.value);
                   setSelectedAddressId(null);
+                  setDropoffLat(null);
+                  setDropoffLng(null);
                 }}
                 required
               />

@@ -37,6 +37,25 @@ export const queryKeys = {
     detail: (id: string | number) => [...queryKeys.orders.details(), String(id)] as const,
   },
 
+  payments: {
+    all: () => [...queryKeys.all, 'payments'] as const,
+    my: (userId?: string) => [...queryKeys.payments.all(), 'my', userId ?? 'current'] as const,
+    byOrder: (orderId: string | number) => [...queryKeys.payments.all(), 'order', String(orderId)] as const,
+    detail: (tranId: string) => [...queryKeys.payments.all(), 'tran', tranId] as const,
+  },
+
+  deliveries: {
+    all: () => [...queryKeys.all, 'deliveries'] as const,
+    riderMe: (userId?: string) => [...queryKeys.deliveries.all(), 'rider-me', userId ?? 'current'] as const,
+    available: () => [...queryKeys.deliveries.all(), 'available'] as const,
+    myDispatches: (userId?: string) =>
+      [...queryKeys.deliveries.all(), 'my-dispatches', userId ?? 'current'] as const,
+    trackingByOrder: (orderId: string | number) =>
+      [...queryKeys.deliveries.all(), 'tracking-order', String(orderId)] as const,
+    trackingById: (deliveryId: string | number) =>
+      [...queryKeys.deliveries.all(), 'tracking-id', String(deliveryId)] as const,
+  },
+
   restaurantApplications: {
     all: () => [...queryKeys.all, 'restaurant-applications'] as const,
     me: (userId?: string) =>

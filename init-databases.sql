@@ -5,4 +5,6 @@
 CREATE DATABASE quickmunchdb;
 CREATE DATABASE quickmunch_restaurants;
 CREATE DATABASE quickmunch_orders;
+CREATE DATABASE quickmunch_payments;
+CREATE DATABASE quickmunch_deliveries;
 CREATE DATABASE keycloakdb;

@@ -75,11 +75,19 @@ public class RestaurantService {
         Restaurant restaurant = findRestaurantOrThrow(id);
         verifyOwnership(restaurant, authenticatedUserId);
 
+        boolean addressChanged = !Objects.equals(restaurant.getAddress(), request.address());
         restaurant.setName(request.name());
         restaurant.setDescription(request.description());
         restaurant.setPhoneNumber(request.phoneNumber());
         restaurant.setAddress(request.address());
         restaurant.setImageUrl(request.imageUrl());
+        if (request.latitude() != null && request.longitude() != null) {
+            restaurant.setLatitude(request.latitude());
+            restaurant.setLongitude(request.longitude());
+        } else if (addressChanged) {
+            restaurant.setLatitude(request.latitude());
+            restaurant.setLongitude(request.longitude());
+        }
 
         Restaurant saved = restaurantRepository.save(restaurant);
         return RestaurantMapper.toResponse(saved);

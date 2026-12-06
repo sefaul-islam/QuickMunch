@@ -15,6 +15,8 @@ export interface RestaurantResponse {
   description?: string | null;
   phoneNumber: string;
   address: string;
+  latitude?: number | null;
+  longitude?: number | null;
   imageUrl?: string | null;
   isActive: boolean;
   isOpen: boolean;
@@ -28,6 +30,8 @@ export interface CreateRestaurantRequest {
   phoneNumber: string;
   address: string;
   imageUrl?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface UpdateRestaurantRequest {
@@ -36,6 +40,8 @@ export interface UpdateRestaurantRequest {
   phoneNumber: string;
   address: string;
   imageUrl?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface CategoryResponse {

@@ -1,0 +1,60 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:delivery_test_db;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  flyway:
+    enabled: false
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/quickmunch
+          jwk-set-uri: http://localhost:8180/realms/quickmunch/protocol/openid-connect/certs
+
+rabbitmq:
+  exchange:
+    delivery: delivery.exchange
+    order: order.exchange
+  queue:
+    delivery-assigned: delivery-assigned
+    delivery-picked-up: delivery-picked-up
+    delivery-delivered: delivery-delivered
+    delivery-cancelled: delivery-cancelled
+    delivery-order-status-updated: delivery.order.status.updated
+    delivery-order-cancelled: delivery.order.cancelled
+  routing-key:
+    delivery-assigned: delivery.assigned
+    delivery-picked-up: delivery.picked_up
+    delivery-delivered: delivery.delivered
+    delivery-cancelled: delivery.cancelled
+    order-status-updated: order.status.updated
+    order-cancelled: order.cancelled
+
+delivery:
+  redis:
+    enabled: false
+  sse:
+    timeout-ms: 60000
+
+geocoding:
+  enabled: false
+  google-maps-api-key: ""
+  timeout-ms: 2000
+
+scheduling:
+  enabled: false
+
+outbox:
+  relay-interval-ms: 60000

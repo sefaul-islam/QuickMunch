@@ -17,6 +17,12 @@ public class RabbitMQConfiguration {
     @Value("${rabbitmq.exchange.order}")
     private String orderExchange;
 
+    @Value("${rabbitmq.exchange.payment}")
+    private String paymentExchange;
+
+    @Value("${rabbitmq.exchange.delivery}")
+    private String deliveryExchange;
+
     @Value("${rabbitmq.queue.order-created}")
     private String orderCreatedQueue;
 
@@ -25,6 +31,21 @@ public class RabbitMQConfiguration {
 
     @Value("${rabbitmq.queue.order-cancelled}")
     private String orderCancelledQueue;
+
+    @Value("${rabbitmq.queue.order-payment-completed}")
+    private String orderPaymentCompletedQueue;
+
+    @Value("${rabbitmq.queue.order-payment-failed}")
+    private String orderPaymentFailedQueue;
+
+    @Value("${rabbitmq.queue.order-payment-cancelled}")
+    private String orderPaymentCancelledQueue;
+
+    @Value("${rabbitmq.queue.order-delivery-picked-up}")
+    private String orderDeliveryPickedUpQueue;
+
+    @Value("${rabbitmq.queue.order-delivery-delivered}")
+    private String orderDeliveryDeliveredQueue;
 
     @Value("${rabbitmq.routing-key.order-created}")
     private String orderCreatedRoutingKey;
@@ -35,9 +56,34 @@ public class RabbitMQConfiguration {
     @Value("${rabbitmq.routing-key.order-cancelled}")
     private String orderCancelledRoutingKey;
 
+    @Value("${rabbitmq.routing-key.payment-completed}")
+    private String paymentCompletedRoutingKey;
+
+    @Value("${rabbitmq.routing-key.payment-failed}")
+    private String paymentFailedRoutingKey;
+
+    @Value("${rabbitmq.routing-key.payment-cancelled}")
+    private String paymentCancelledRoutingKey;
+
+    @Value("${rabbitmq.routing-key.delivery-picked-up}")
+    private String deliveryPickedUpRoutingKey;
+
+    @Value("${rabbitmq.routing-key.delivery-delivered}")
+    private String deliveryDeliveredRoutingKey;
+
     @Bean
     public DirectExchange orderExchange() {
         return new DirectExchange(orderExchange);
+    }
+
+    @Bean
+    public DirectExchange paymentExchange() {
+        return new DirectExchange(paymentExchange);
+    }
+
+    @Bean
+    public DirectExchange deliveryExchange() {
+        return new DirectExchange(deliveryExchange);
     }
 
     @Bean
@@ -56,6 +102,31 @@ public class RabbitMQConfiguration {
     }
 
     @Bean
+    public Queue orderPaymentCompletedQueue() {
+        return new Queue(orderPaymentCompletedQueue, true);
+    }
+
+    @Bean
+    public Queue orderPaymentFailedQueue() {
+        return new Queue(orderPaymentFailedQueue, true);
+    }
+
+    @Bean
+    public Queue orderPaymentCancelledQueue() {
+        return new Queue(orderPaymentCancelledQueue, true);
+    }
+
+    @Bean
+    public Queue orderDeliveryPickedUpQueue() {
+        return new Queue(orderDeliveryPickedUpQueue, true);
+    }
+
+    @Bean
+    public Queue orderDeliveryDeliveredQueue() {
+        return new Queue(orderDeliveryDeliveredQueue, true);
+    }
+
+    @Bean
     public Binding bindingOrderCreated() {
         return BindingBuilder.bind(orderCreatedQueue()).to(orderExchange()).with(orderCreatedRoutingKey);
     }
@@ -68,6 +139,31 @@ public class RabbitMQConfiguration {
     @Bean
     public Binding bindingOrderCancelled() {
         return BindingBuilder.bind(orderCancelledQueue()).to(orderExchange()).with(orderCancelledRoutingKey);
+    }
+
+    @Bean
+    public Binding bindingOrderPaymentCompleted() {
+        return BindingBuilder.bind(orderPaymentCompletedQueue()).to(paymentExchange()).with(paymentCompletedRoutingKey);
+    }
+
+    @Bean
+    public Binding bindingOrderPaymentFailed() {
+        return BindingBuilder.bind(orderPaymentFailedQueue()).to(paymentExchange()).with(paymentFailedRoutingKey);
+    }
+
+    @Bean
+    public Binding bindingOrderPaymentCancelled() {
+        return BindingBuilder.bind(orderPaymentCancelledQueue()).to(paymentExchange()).with(paymentCancelledRoutingKey);
+    }
+
+    @Bean
+    public Binding bindingOrderDeliveryPickedUp() {
+        return BindingBuilder.bind(orderDeliveryPickedUpQueue()).to(deliveryExchange()).with(deliveryPickedUpRoutingKey);
+    }
+
+    @Bean
+    public Binding bindingOrderDeliveryDelivered() {
+        return BindingBuilder.bind(orderDeliveryDeliveredQueue()).to(deliveryExchange()).with(deliveryDeliveredRoutingKey);
     }
 
     @Bean

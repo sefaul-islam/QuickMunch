@@ -2,7 +2,6 @@ import React, { useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Store,
-  MapPin,
   Phone,
   Mail,
   Utensils,
@@ -16,7 +15,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Input } from '../components/ui/Input';
+import { AddressAutocompleteInput } from '../components/ui/AddressAutocompleteInput';
 import { Button } from '../components/ui/Button';
+import type { PlaceSuggestion } from '../api/places';
 import { NativeImagePicker } from '../components/food/NativeImagePicker';
 import { ApplicationStatusBadge } from '../components/restaurant/ApplicationStatusBadge';
 import { restaurantApplicationsApi } from '../api/restaurantApplications';
@@ -34,6 +35,8 @@ interface FormValues {
   email: string;
   contactNumber: string;
   address: string;
+  latitude: number | null;
+  longitude: number | null;
   description: string;
   logoObjectKey: string;
 }
@@ -62,6 +65,8 @@ export const BecomeRestaurantOwnerPage: React.FC = () => {
     email: user?.email || '',
     contactNumber: user?.phoneNumber || '',
     address: '',
+    latitude: null,
+    longitude: null,
     description: '',
     logoObjectKey: '',
   }));
@@ -70,11 +75,31 @@ export const BecomeRestaurantOwnerPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleFieldChange = useCallback((field: keyof FormValues, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === 'address' ? { latitude: null, longitude: null } : {}),
+    }));
     setClientErrors((prev) => {
       if (!prev[field]) return prev;
       const next = { ...prev };
       delete next[field];
+      return next;
+    });
+    setSubmitError(null);
+  }, []);
+
+  const handleAddressPlaceSelect = useCallback((place: PlaceSuggestion) => {
+    setForm((prev) => ({
+      ...prev,
+      address: place.displayName || place.street || place.mainText || prev.address,
+      latitude: place.latitude ?? null,
+      longitude: place.longitude ?? null,
+    }));
+    setClientErrors((prev) => {
+      if (!prev.address) return prev;
+      const next = { ...prev };
+      delete next.address;
       return next;
     });
     setSubmitError(null);
@@ -92,6 +117,8 @@ export const BecomeRestaurantOwnerPage: React.FC = () => {
       email: existingApplication.email || '',
       contactNumber: existingApplication.contactNumber || '',
       address: existingApplication.address || '',
+      latitude: existingApplication.latitude ?? null,
+      longitude: existingApplication.longitude ?? null,
       description: existingApplication.description || '',
       logoObjectKey: existingApplication.logoObjectKey || '',
     });
@@ -170,6 +197,9 @@ export const BecomeRestaurantOwnerPage: React.FC = () => {
         address: form.address.trim(),
         description: form.description.trim() || undefined,
         logoObjectKey: form.logoObjectKey.trim() || undefined,
+        ...(form.latitude != null && form.longitude != null
+          ? { latitude: form.latitude, longitude: form.longitude }
+          : {}),
       });
 
       queryClient.setQueryData(
@@ -430,13 +460,18 @@ export const BecomeRestaurantOwnerPage: React.FC = () => {
               <label htmlFor="businessAddress" className="block text-xs font-semibold text-charcoal">
                 Business Address <span className="text-red-600">*</span>
               </label>
-              <Input
+              <AddressAutocompleteInput
                 id="businessAddress"
                 name="address"
                 placeholder="142 Elmwood Ave, Suite 4, Portland, OR"
                 value={form.address}
-                onChange={(e) => handleFieldChange('address', e.target.value)}
-                leftIcon={<MapPin size={16} />}
+                onChange={(val) => handleFieldChange('address', val)}
+                onSelectPlace={handleAddressPlaceSelect}
+                latitude={form.latitude}
+                longitude={form.longitude}
+                onClearCoordinates={() =>
+                  setForm((prev) => ({ ...prev, latitude: null, longitude: null }))
+                }
                 hasError={!!clientErrors.address}
                 disabled={submitMutation.isPending}
                 required

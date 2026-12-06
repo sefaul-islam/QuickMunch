@@ -26,6 +26,16 @@ spring:
               predicates:
                 - Path=/api/orders/**
 
+            - id: payment-service
+              uri: ${PAYMENT_SERVICE_URL:http://payment-service:8085}
+              predicates:
+                - Path=/api/payments/**
+
+            - id: delivery-service
+              uri: ${DELIVERY_SERVICE_URL:http://delivery-service:8086}
+              predicates:
+                - Path=/api/deliveries/**
+
   security:
     oauth2:
       resourceserver:

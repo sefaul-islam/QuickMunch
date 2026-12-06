@@ -105,7 +105,9 @@ public class UserService {
                                 addr.getCity(),
                                 addr.getState(),
                                 addr.getZipCode(),
-                                addr.getCountry()
+                                addr.getCountry(),
+                                addr.getLatitude(),
+                                addr.getLongitude()
                         ))
                         .collect(Collectors.toList()),
                 user.getProfilePictureUrl(),

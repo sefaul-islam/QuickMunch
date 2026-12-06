@@ -20,6 +20,12 @@ export interface DeliveryAddress {
   label: string;
   street: string;
   neighborhood: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  latitude?: number;
+  longitude?: number;
   isDefault?: boolean;
 }
 

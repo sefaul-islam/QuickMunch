@@ -47,14 +47,29 @@ spring:
 rabbitmq:
   exchange:
     order: order.exchange
+    payment: payment.exchange
+    delivery: delivery.exchange
   queue:
     order-created: order-created
-    order-status-updated: order-status-updated  
+    order-status-updated: order-status-updated
     order-cancelled: order-cancelled
+    order-payment-completed: order.payment.completed
+    order-payment-failed: order.payment.failed
+    order-payment-cancelled: order.payment.cancelled
+    order-delivery-picked-up: order.delivery.picked_up
+    order-delivery-delivered: order.delivery.delivered
   routing-key:
     order-created: order.created
     order-status-updated: order.status.updated
     order-cancelled: order.cancelled
+    payment-completed: payment.completed
+    payment-failed: payment.failed
+    payment-cancelled: payment.cancelled
+    delivery-picked-up: delivery.picked_up
+    delivery-delivered: delivery.delivered
+
+outbox:
+  relay-interval-ms: ${OUTBOX_RELAY_INTERVAL_MS:30000}
 
 user-service:
   base-url: ${USER_SERVICE_URL}

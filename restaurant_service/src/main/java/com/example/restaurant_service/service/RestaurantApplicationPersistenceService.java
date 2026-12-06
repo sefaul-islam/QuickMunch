@@ -116,7 +116,9 @@ public class RestaurantApplicationPersistenceService {
                 application.getDescription(),
                 application.getContactNumber(),
                 application.getAddress(),
-                application.getLogoObjectKey()
+                application.getLogoObjectKey(),
+                application.getLatitude(),
+                application.getLongitude()
         );
 
         Restaurant restaurant = RestaurantMapper.toEntity(restaurantRequest, application.getApplicantId());

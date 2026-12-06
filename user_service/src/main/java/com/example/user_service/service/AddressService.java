@@ -76,6 +76,8 @@ public class AddressService {
                 .state(dto.state())
                 .zipCode(dto.zipCode())
                 .country(dto.country())
+                .latitude(dto.latitude())
+                .longitude(dto.longitude())
                 .user(user)
                 .build();
 
@@ -104,6 +106,8 @@ public class AddressService {
         if (dto.state() != null) address.setState(dto.state());
         if (dto.zipCode() != null) address.setZipCode(dto.zipCode());
         if (dto.country() != null) address.setCountry(dto.country());
+        if (dto.latitude() != null) address.setLatitude(dto.latitude());
+        if (dto.longitude() != null) address.setLongitude(dto.longitude());
 
         Address saved = addressRepository.save(address);
         return mapToDto(saved);
@@ -149,7 +153,9 @@ public class AddressService {
                 address.getCity(),
                 address.getState(),
                 address.getZipCode(),
-                address.getCountry()
+                address.getCountry(),
+                address.getLatitude(),
+                address.getLongitude()
         );
     }
 }

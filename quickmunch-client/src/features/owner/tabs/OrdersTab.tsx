@@ -13,7 +13,7 @@ import {
   Plus,
 } from 'lucide-react';
 import type { RestaurantResponse, FoodItemResponse } from '../../../api/types/restaurant';
-import type { OrderConfirmationResponse, OrderStatus } from '../../../api/types/order';
+import type { OrderConfirmationResponse, OrderStatus, PaymentStatus } from '../../../api/types/order';
 import type { ApiError } from '../../../api/apiError';
 import { Button } from '../../../components/ui/Button';
 
@@ -37,6 +37,13 @@ const ORDER_STATUS_BADGE: Record<OrderStatus, string> = {
   OUT_FOR_DELIVERY: 'bg-violet-50 text-violet-800 border-violet-200',
   DELIVERED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   CANCELLED: 'bg-rose-50 text-rose-800 border-rose-200',
+};
+
+const PAYMENT_STATUS_BADGE: Record<PaymentStatus, string> = {
+  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
+  PAID: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  FAILED: 'bg-rose-50 text-rose-800 border-rose-200',
+  REFUNDED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
 };
 
 const FILTER_OPTIONS: { value: OrderFilter; label: string }[] = [
@@ -314,7 +321,12 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                       >
                         {ORDER_STATUS_LABELS[order.status]}
                       </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cream-surface text-charcoal-muted border border-cream-border">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          PAYMENT_STATUS_BADGE[order.paymentStatus] ??
+                          'bg-cream-surface text-charcoal-muted border-cream-border'
+                        }`}
+                      >
                         Payment: {order.paymentStatus}
                       </span>
                     </div>

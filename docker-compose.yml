@@ -94,7 +94,7 @@ services:
       DB_NAME: quickmunchdb
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
-      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/quickmunch
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
     depends_on:
       postgres:
@@ -117,16 +117,22 @@ services:
       DB_NAME: quickmunch_restaurants
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
-      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/quickmunch
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       USER_SERVICE_URL: http://user-service:8081
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -148,7 +154,7 @@ services:
       DB_NAME: quickmunch_orders
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
-      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/quickmunch
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
       KEYCLOAK_CLIENT_ID: order-service
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_ORDER_SERVICE_SECRET}
@@ -173,6 +179,84 @@ services:
     networks:
       - quickmunch-network
 
+  payment-service:
+    build:
+      context: ./payment_service
+      dockerfile: Dockerfile
+    container_name: quickmunch-payment-service
+    ports:
+      - "8085:8085"
+    environment:
+      SERVER_PORT: 8085
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: quickmunch_payments
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
+      ORDER_SERVICE_URL: http://order-service:8083
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+      SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID}
+      SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD}
+      SSLCOMMERZ_SANDBOX: ${SSLCOMMERZ_SANDBOX:-true}
+      SSLCOMMERZ_CURRENCY: ${SSLCOMMERZ_CURRENCY:-BDT}
+      SSLCOMMERZ_CALLBACK_BASE_URL: ${SSLCOMMERZ_CALLBACK_BASE_URL:-http://localhost:8090}
+      PAYMENT_FRONTEND_SUCCESS_URL: ${PAYMENT_FRONTEND_SUCCESS_URL:-http://localhost:5173/payment/success}
+      PAYMENT_FRONTEND_FAIL_URL: ${PAYMENT_FRONTEND_FAIL_URL:-http://localhost:5173/payment/fail}
+      PAYMENT_FRONTEND_CANCEL_URL: ${PAYMENT_FRONTEND_CANCEL_URL:-http://localhost:5173/payment/cancel}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      order-service:
+        condition: service_started
+    networks:
+      - quickmunch-network
+
+  delivery-service:
+    build:
+      context: ./delivery_service
+      dockerfile: Dockerfile
+    container_name: quickmunch-delivery-service
+    ports:
+      - "8086:8086"
+    environment:
+      SERVER_PORT: 8086
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: quickmunch_deliveries
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      DELIVERY_REDIS_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+      GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - quickmunch-network
+
   notification-service:
     build:
       context: ./notification_service
@@ -181,15 +265,51 @@ services:
     ports:
       - "8084:8084"
     environment:
+      SERVER_PORT: 8084
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: guest
       RABBITMQ_PASSWORD: guest
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
     depends_on:
       rabbitmq:
         condition: service_healthy
+    networks:
+      - quickmunch-network
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: quickmunch-api-gateway
+    ports:
+      - "8090:8090"
+    environment:
+      SERVER_PORT: 8090
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/quickmunch}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/quickmunch/protocol/openid-connect/certs
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      USER_SERVICE_URL: http://user-service:8081
+      RESTAURANT_SERVICE_URL: http://restaurant-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      DELIVERY_SERVICE_URL: http://delivery-service:8086
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      restaurant-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+      delivery-service:
+        condition: service_started
     networks:
       - quickmunch-network
 

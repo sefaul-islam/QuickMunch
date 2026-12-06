@@ -78,3 +78,15 @@ export function useUpdateOrderStatusMutation(restaurantId?: number | string | nu
     },
   });
 }
+
+export function useCancelOrderMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<OrderConfirmationResponse, ApiError, number | string>({
+    mutationFn: (orderId) => ordersApi.cancelOrder(orderId),
+    onSuccess: (cancelled) => {
+      queryClient.setQueryData(queryKeys.orders.detail(cancelled.id), cancelled);
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.all() });
+    },
+  });
+}

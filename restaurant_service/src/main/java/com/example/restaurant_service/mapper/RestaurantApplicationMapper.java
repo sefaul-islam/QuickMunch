@@ -20,6 +20,8 @@ public final class RestaurantApplicationMapper {
                 .restaurantName(request.restaurantName().trim())
                 .description(request.description() != null ? request.description().trim() : null)
                 .address(request.address().trim())
+                .latitude(request.latitude())
+                .longitude(request.longitude())
                 .contactNumber(request.contactNumber().trim())
                 .email(request.email().trim())
                 .cuisineType(request.cuisineType().trim())
@@ -48,7 +50,9 @@ public final class RestaurantApplicationMapper {
                 application.getReviewedAt(),
                 application.getRoleAssigned(),
                 application.getCreatedAt(),
-                application.getUpdatedAt()
+                application.getUpdatedAt(),
+                application.getLatitude(),
+                application.getLongitude()
         );
     }
 }

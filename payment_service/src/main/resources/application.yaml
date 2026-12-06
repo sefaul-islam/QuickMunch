@@ -1,3 +1,87 @@
 spring:
   application:
     name: payment_service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      minimum-idle: ${DB_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:30000}
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+      maximum-lifetime: ${DB_MAX_LIFETIME:1800000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
+
+rabbitmq:
+  exchange:
+    payment: payment.exchange
+  queue:
+    payment-completed: payment-completed
+    payment-failed: payment-failed
+    payment-cancelled: payment-cancelled
+  routing-key:
+    payment-completed: payment.completed
+    payment-failed: payment.failed
+    payment-cancelled: payment.cancelled
+
+outbox:
+  relay-interval-ms: ${OUTBOX_RELAY_INTERVAL_MS:30000}
+
+order-service:
+  base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
+
+sslcommerz:
+  store-id: ${SSLCOMMERZ_STORE_ID}
+  store-password: ${SSLCOMMERZ_STORE_PASSWORD}
+  sandbox: ${SSLCOMMERZ_SANDBOX:true}
+  base-url: ${SSLCOMMERZ_BASE_URL:}
+  callback-base-url: ${SSLCOMMERZ_CALLBACK_BASE_URL:http://localhost:8085}
+  currency: ${SSLCOMMERZ_CURRENCY:BDT}
+  connect-timeout-ms: ${SSLCOMMERZ_CONNECT_TIMEOUT_MS:5000}
+  read-timeout-ms: ${SSLCOMMERZ_READ_TIMEOUT_MS:15000}
+
+payment:
+  session-reuse-window-minutes: ${PAYMENT_SESSION_REUSE_WINDOW_MINUTES:25}
+  frontend:
+    success-url: ${PAYMENT_FRONTEND_SUCCESS_URL:http://localhost:5173/payment/success}
+    fail-url: ${PAYMENT_FRONTEND_FAIL_URL:http://localhost:5173/payment/fail}
+    cancel-url: ${PAYMENT_FRONTEND_CANCEL_URL:http://localhost:5173/payment/cancel}
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+server:
+  port: ${SERVER_PORT:8085}
+  error:
+    include-message: never

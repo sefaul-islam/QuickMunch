@@ -12,12 +12,23 @@ import {
   ChevronDown,
   ChevronUp,
   Store,
+  CreditCard,
+  XCircle,
+  Navigation,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useMyOrdersQuery, useOrderDetailQuery } from '../hooks/queries/useOrderQueries';
+import {
+  useCancelOrderMutation,
+  useMyOrdersQuery,
+  useOrderDetailQuery,
+} from '../hooks/queries/useOrderQueries';
+import { useInitiatePaymentMutation } from '../hooks/queries/usePaymentQueries';
+import { generateIdempotencyKey, redirectToGateway } from '../api/payments';
+import { ApiError } from '../api/apiError';
 import { useMyRestaurantApplicationQuery } from '../hooks/queries/useRestaurantApplicationQueries';
 import { ApplicationStatusBadge } from '../components/restaurant/ApplicationStatusBadge';
-import type { OrderConfirmationResponse, OrderStatus } from '../api/types/order';
+import { CustomerOrderTracker } from '../components/delivery/CustomerOrderTracker';
+import type { OrderConfirmationResponse, OrderStatus, PaymentStatus } from '../api/types/order';
 
 const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
   PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -39,12 +50,24 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
+const PAYMENT_BADGE_STYLES: Record<PaymentStatus, string> = {
+  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
+  PAID: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  FAILED: 'bg-rose-50 text-rose-800 border-rose-200',
+  REFUNDED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+};
+
 export const CustomerDashboardPage: React.FC = () => {
   const { user, appRoles } = useAuth();
   const navigate = useNavigate();
   const ordersQuery = useMyOrdersQuery();
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [trackingOrderId, setTrackingOrderId] = useState<number | null>(null);
+  const [actionOrderId, setActionOrderId] = useState<number | null>(null);
+  const [orderActionError, setOrderActionError] = useState<string | null>(null);
   const orderDetailQuery = useOrderDetailQuery(selectedOrderId);
+  const cancelOrderMutation = useCancelOrderMutation();
+  const initiatePaymentMutation = useInitiatePaymentMutation();
 
   const orders = ordersQuery.data ?? [];
 
@@ -54,6 +77,51 @@ export const CustomerDashboardPage: React.FC = () => {
 
   const toggleOrderDetails = (orderId: number) => {
     setSelectedOrderId((prev) => (prev === orderId ? null : orderId));
+    setOrderActionError(null);
+  };
+
+  const handleCancelOrder = async (orderId: number) => {
+    setOrderActionError(null);
+    setActionOrderId(orderId);
+    try {
+      await cancelOrderMutation.mutateAsync(orderId);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setOrderActionError(err.message);
+      } else {
+        setOrderActionError('Unable to cancel this order right now.');
+      }
+    } finally {
+      setActionOrderId(null);
+    }
+  };
+
+  const handlePayOrder = async (order: OrderConfirmationResponse) => {
+    setOrderActionError(null);
+    setActionOrderId(order.id);
+    try {
+      const response = await initiatePaymentMutation.mutateAsync({
+        idempotencyKey: generateIdempotencyKey(`order-${order.id}`),
+        payload: {
+          orderId: order.id,
+          customerName: displayName,
+          customerPhone: user?.phoneNumber || undefined,
+        },
+      });
+      if (!response.gatewayPageUrl) {
+        setOrderActionError('Payment gateway did not return a checkout URL.');
+        return;
+      }
+      redirectToGateway(response.gatewayPageUrl);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setOrderActionError(err.message);
+      } else {
+        setOrderActionError('Unable to initiate payment right now.');
+      }
+    } finally {
+      setActionOrderId(null);
+    }
   };
 
   return (
@@ -206,7 +274,12 @@ export const CustomerDashboardPage: React.FC = () => {
                             >
                               {statusLabel}
                             </span>
-                            <span className="text-[10px] font-medium text-charcoal-muted">
+                            <span
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                                PAYMENT_BADGE_STYLES[detailedOrder.paymentStatus] ??
+                                'bg-cream-surface text-charcoal-muted border-cream-border'
+                              }`}
+                            >
                               Payment: {detailedOrder.paymentStatus}
                             </span>
                           </div>
@@ -271,6 +344,79 @@ export const CustomerDashboardPage: React.FC = () => {
                               </span>
                             </div>
                           </div>
+
+                          {orderActionError && selectedOrderId === order.id && (
+                            <div
+                              role="alert"
+                              className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 flex items-center gap-2 text-[11px] text-rose-700"
+                            >
+                              <AlertCircle size={14} className="shrink-0" />
+                              <span>{orderActionError}</span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-cream-border/50">
+                            {(detailedOrder.status === 'READY' ||
+                              detailedOrder.status === 'OUT_FOR_DELIVERY' ||
+                              detailedOrder.status === 'DELIVERED') && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTrackingOrderId((prev) =>
+                                    prev === detailedOrder.id ? null : detailedOrder.id,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-sage-deep bg-sage-light/60 hover:bg-sage-light border border-sage-deep/20 cursor-pointer transition-colors"
+                              >
+                                <Navigation size={13} />
+                                <span>
+                                  {trackingOrderId === detailedOrder.id
+                                    ? 'Hide Live Map'
+                                    : 'Track Live Rider'}
+                                </span>
+                              </button>
+                            )}
+
+                            {(detailedOrder.status === 'PENDING' || detailedOrder.status === 'CONFIRMED') && (
+                              <button
+                                type="button"
+                                disabled={actionOrderId === order.id && cancelOrderMutation.isPending}
+                                onClick={() => void handleCancelOrder(detailedOrder.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 cursor-pointer transition-colors"
+                              >
+                                <XCircle size={13} />
+                                <span>
+                                  {actionOrderId === order.id && cancelOrderMutation.isPending
+                                    ? 'Cancelling...'
+                                    : 'Cancel Order'}
+                                </span>
+                              </button>
+                            )}
+
+                            {detailedOrder.status !== 'CANCELLED' &&
+                              (detailedOrder.paymentStatus === 'PENDING' ||
+                                detailedOrder.paymentStatus === 'FAILED') && (
+                                <button
+                                  type="button"
+                                  disabled={actionOrderId === order.id && initiatePaymentMutation.isPending}
+                                  onClick={() => void handlePayOrder(detailedOrder)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-semibold bg-primary text-cream hover:bg-primary-hover disabled:opacity-50 cursor-pointer transition-colors"
+                                >
+                                  <CreditCard size={13} />
+                                  <span>
+                                    {actionOrderId === order.id && initiatePaymentMutation.isPending
+                                      ? 'Redirecting...'
+                                      : detailedOrder.paymentStatus === 'FAILED'
+                                        ? 'Retry Payment'
+                                        : 'Pay Now'}
+                                  </span>
+                                </button>
+                              )}
+                          </div>
+
+                          {trackingOrderId === detailedOrder.id && (
+                            <CustomerOrderTracker orderId={detailedOrder.id} />
+                          )}
                         </div>
                       )}
                     </div>

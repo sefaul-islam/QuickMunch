@@ -13,7 +13,6 @@ import com.example.order_service.exception.FoodItemNotFoundException;
 import com.example.order_service.exception.FoodItemUnavailableException;
 import com.example.order_service.exception.InvalidOrderStateException;
 import com.example.order_service.exception.OrderNotFoundException;
-import com.example.order_service.message.OrderEventPublisher;
 import com.example.order_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,7 +32,6 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final UserServiceClient userServiceClient;
     private final RestaurantServiceClient restaurantServiceClient;
-    private final OrderEventPublisher orderEventPublisher;
     private final OrderPersistenceService orderPersistenceService;
     private final CartPersistenceService cartPersistenceService;
 
@@ -91,15 +89,34 @@ public class OrderService {
             orderItems.add(item);
         }
 
-        Order savedOrder = orderPersistenceService.saveOrderAndClearCart(
-                user.keycloakId(),
-                cart.getRestaurantId(),
-                cart.getId(),
-                dto,
-                subtotal,
-                orderItems
+        String effectiveEmail = (email != null && !email.isBlank()) ? email : user.email();
+        boolean hasPickupMetadata = restaurant != null && (
+                (restaurant.address() != null && !restaurant.address().isBlank())
+                        || restaurant.latitude() != null
+                        || restaurant.longitude() != null
         );
-        orderEventPublisher.publishOrderCreated(savedOrder, email);
+        Order savedOrder = hasPickupMetadata
+                ? orderPersistenceService.saveOrderAndClearCart(
+                        user.keycloakId(),
+                        effectiveEmail,
+                        cart.getRestaurantId(),
+                        cart.getId(),
+                        dto,
+                        subtotal,
+                        orderItems,
+                        restaurant.address(),
+                        restaurant.latitude(),
+                        restaurant.longitude()
+                )
+                : orderPersistenceService.saveOrderAndClearCart(
+                        user.keycloakId(),
+                        effectiveEmail,
+                        cart.getRestaurantId(),
+                        cart.getId(),
+                        dto,
+                        subtotal,
+                        orderItems
+                );
 
         return mapToResponse(savedOrder);
     }
@@ -112,14 +129,38 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public OrderConfirmationResponse getOrderByNumber(String orderNumber, String requesterKeycloakId, boolean isAdmin) {
+        Order order = orderRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new OrderNotFoundException("Order not found with number: " + orderNumber));
+        if (!isAdmin && !order.getUserId().equals(requesterKeycloakId)) {
+            throw new AccessDeniedException("You do not have permission to view this order");
+        }
+        return mapToResponse(order);
+    }
+
+    @PreAuthorize("hasAnyRole('PAYMENT_SERVICE', 'ADMIN')")
+    @Transactional(readOnly = true)
+    public OrderConfirmationResponse getOrderInternal(Long orderId) {
+        Order order = orderRepository.findWithItemsById(orderId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        return mapToResponse(order);
+    }
+
+    @Transactional(readOnly = true)
     public List<OrderConfirmationResponse> getOrdersByUser(String userId) {
         return orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
-    @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
     @Transactional(readOnly = true)
+    public List<OrderConfirmationResponse> getOrdersByUserAndStatus(String userId, OrderStatus status) {
+        return orderRepository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
     public List<OrderConfirmationResponse> getOrdersByRestaurant(
             Long restaurantId,
             String requesterKeycloakId,
@@ -132,25 +173,45 @@ public class OrderService {
     }
 
     @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
-    @Transactional
+    public List<OrderConfirmationResponse> getOrdersByRestaurantAndStatus(
+            Long restaurantId,
+            OrderStatus status,
+            String requesterKeycloakId,
+            boolean isAdmin
+    ) {
+        verifyRestaurantOwnership(restaurantId, requesterKeycloakId, isAdmin);
+        return orderRepository.findByRestaurantIdAndStatusOrderByCreatedAtDesc(restaurantId, status).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @PreAuthorize("hasAnyRole('RESTAURANT_OWNER', 'ADMIN')")
     public OrderConfirmationResponse updateOrderStatus(
             Long orderId,
             OrderStatusUpdateDTO dto,
             String requesterKeycloakId,
             boolean isAdmin
     ) {
-        Order order = orderRepository.findWithItemsById(orderId)
+        Order existingOrder = orderRepository.findWithItemsById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
 
-        verifyRestaurantOwnership(order.getRestaurantId(), requesterKeycloakId, isAdmin);
-        validateStatusTransition(order.getStatus(), dto.status());
+        // Perform remote HTTP checks outside the write transaction.
+        verifyRestaurantOwnership(existingOrder.getRestaurantId(), requesterKeycloakId, isAdmin);
+        String customerEmail = resolveCustomerEmailSafely(existingOrder.getUserId());
 
-        order.setStatus(dto.status());
-        Order savedOrder = orderRepository.save(order);
+        Order savedOrder = orderPersistenceService.updateOrderStatusAndEnqueue(
+                orderId,
+                dto.status(),
+                customerEmail
+        );
+        return mapToResponse(savedOrder);
+    }
 
-        String customerEmail = resolveCustomerEmailSafely(savedOrder.getUserId());
-        orderEventPublisher.publishOrderStatusUpdated(savedOrder, customerEmail);
-
+    public OrderConfirmationResponse cancelOrder(Long orderId, String email, String userId) {
+        String effectiveEmail = (email != null && !email.isBlank())
+                ? email
+                : resolveCustomerEmailSafely(userId);
+        Order savedOrder = orderPersistenceService.cancelOrderByCustomerAndEnqueue(orderId, effectiveEmail, userId);
         return mapToResponse(savedOrder);
     }
 
@@ -168,36 +229,6 @@ public class OrderService {
             return user != null ? user.email() : null;
         } catch (RuntimeException ex) {
             return null;
-        }
-    }
-
-    @Transactional
-    public OrderConfirmationResponse cancelOrder(Long orderId, String email, String userId) {
-        Order order = orderRepository.findByIdAndUserId(orderId, userId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
-
-        if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
-            throw new InvalidOrderStateException("Order cannot be cancelled in status: " + order.getStatus());
-        }
-
-        order.setStatus(OrderStatus.CANCELLED);
-        Order savedOrder = orderRepository.save(order);
-        orderEventPublisher.publishOrderCancelled(savedOrder, email);
-
-        return mapToResponse(savedOrder);
-    }
-
-    private void validateStatusTransition(OrderStatus current, OrderStatus next) {
-        boolean valid = switch (current) {
-            case PENDING -> next == OrderStatus.CONFIRMED || next == OrderStatus.CANCELLED;
-            case CONFIRMED -> next == OrderStatus.PREPARING || next == OrderStatus.CANCELLED;
-            case PREPARING -> next == OrderStatus.READY;
-            case READY -> next == OrderStatus.OUT_FOR_DELIVERY;
-            case OUT_FOR_DELIVERY -> next == OrderStatus.DELIVERED;
-            default -> false;
-        };
-        if (!valid) {
-            throw new InvalidOrderStateException("Invalid status transition from " + current + " to " + next);
         }
     }
 

@@ -16,11 +16,16 @@ server:
 rabbitmq:
   exchange:
     order: order.exchange
+    payment: payment.exchange
   queue:
     order-created: order-created
     order-status-updated: order-status-updated
     order-cancelled: order-cancelled
+    payment-completed: notification.payment.completed
+    payment-failed: notification.payment.failed
   routing-key:
     order-created: order.created
     order-status-updated: order.status.updated
     order-cancelled: order.cancelled
+    payment-completed: payment.completed
+    payment-failed: payment.failed

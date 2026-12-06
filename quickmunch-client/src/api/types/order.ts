@@ -39,6 +39,8 @@ export interface DeliveryAddressPayload {
   recipientName?: string;
   recipientPhoneNumber: string;
   deliveryInstructions?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface CreateOrderRequest {

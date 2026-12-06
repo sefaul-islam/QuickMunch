@@ -1,5 +1,6 @@
 package com.example.restaurant_service.entity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -47,6 +48,12 @@ public class Restaurant {
 
     @Column(nullable = false)
     private String address;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal latitude;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal longitude;
 
     private String imageUrl;
 

@@ -1,5 +1,8 @@
 package com.example.notification_service.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record DeliveryAddressDTO(
     String label,
     String street,

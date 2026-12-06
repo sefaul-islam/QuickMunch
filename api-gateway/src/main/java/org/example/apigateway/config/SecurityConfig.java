@@ -28,6 +28,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/api/orders/internal/**").denyAll()
                         .anyRequest().permitAll()
                 )
                 .oauth2ResourceServer(oauth2 ->

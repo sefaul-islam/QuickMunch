@@ -1,9 +1,13 @@
 package com.example.restaurant_service.dto.request;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
 
 public record SubmitRestaurantApplicationRequest(
 
@@ -33,6 +37,25 @@ public record SubmitRestaurantApplicationRequest(
         String cuisineType,
 
         @Size(max = 512, message = "Logo object key must not exceed 512 characters")
-        String logoObjectKey
+        String logoObjectKey,
+
+        @DecimalMin(value = "-90.0", message = "Latitude must be between -90 and 90")
+        @DecimalMax(value = "90.0", message = "Latitude must be between -90 and 90")
+        BigDecimal latitude,
+
+        @DecimalMin(value = "-180.0", message = "Longitude must be between -180 and 180")
+        @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180")
+        BigDecimal longitude
 ) {
+    public SubmitRestaurantApplicationRequest(
+            String restaurantName,
+            String description,
+            String address,
+            String contactNumber,
+            String email,
+            String cuisineType,
+            String logoObjectKey
+    ) {
+        this(restaurantName, description, address, contactNumber, email, cuisineType, logoObjectKey, null, null);
+    }
 }

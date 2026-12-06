@@ -4,6 +4,7 @@ import com.example.order_service.config.SecurityConfig;
 import com.example.order_service.dto.CreateOrderDTO;
 import com.example.order_service.dto.OrderConfirmationResponse;
 import com.example.order_service.dto.OrderItemResponse;
+import com.example.order_service.dto.OrderStatusUpdateDTO;
 import com.example.order_service.enums.OrderStatus;
 import com.example.order_service.enums.PaymentStatus;
 import com.example.order_service.exception.EmptyCartException;
@@ -236,5 +237,125 @@ class OrderControllerTest {
                         .content("{\"status\":\"CONFIRMED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/orders/{orderId}/cancel cancels order for authenticated owner")
+    void cancelOrder_returnsCancelledOrder() throws Exception {
+        OrderConfirmationResponse cancelled = new OrderConfirmationResponse(
+                9L,
+                "QM-REST99",
+                "kc-user-123",
+                10L,
+                OrderStatus.CANCELLED,
+                PaymentStatus.PENDING,
+                new BigDecimal("25.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("27.99"),
+                42L,
+                List.of(),
+                LocalDateTime.now()
+        );
+
+        when(orderService.cancelOrder(9L, "user@example.com", "kc-user-123")).thenReturn(cancelled);
+
+        mockMvc.perform(patch("/api/orders/9/cancel")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+                                .jwt(j -> j.subject("kc-user-123").claim("email", "user@example.com"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/orders/{orderId}/confirm transitions order to CONFIRMED")
+    void confirmOrder_returnsConfirmedOrder() throws Exception {
+        OrderConfirmationResponse confirmed = new OrderConfirmationResponse(
+                9L,
+                "QM-REST99",
+                "customer-sub-1",
+                10L,
+                OrderStatus.CONFIRMED,
+                PaymentStatus.PAID,
+                new BigDecimal("25.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("27.99"),
+                42L,
+                List.of(),
+                LocalDateTime.now()
+        );
+
+        when(orderService.updateOrderStatus(eq(9L), eq(new OrderStatusUpdateDTO(OrderStatus.CONFIRMED)), eq("owner-sub-1"), eq(false)))
+                .thenReturn(confirmed);
+
+        mockMvc.perform(patch("/api/orders/9/confirm")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_RESTAURANT_OWNER"))
+                                .jwt(j -> j.subject("owner-sub-1"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+    }
+
+    @Test
+    @DisplayName("GET /api/orders/internal/{orderId} requires PAYMENT_SERVICE or ADMIN role")
+    void getOrderInternal_enforcesRole() throws Exception {
+        OrderConfirmationResponse order = new OrderConfirmationResponse(
+                9L,
+                "QM-REST99",
+                "customer-sub-1",
+                10L,
+                OrderStatus.PENDING,
+                PaymentStatus.PENDING,
+                new BigDecimal("25.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("27.99"),
+                42L,
+                List.of(),
+                LocalDateTime.now()
+        );
+
+        when(orderService.getOrderInternal(9L)).thenReturn(order);
+
+        mockMvc.perform(get("/api/orders/internal/9")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+                                .jwt(j -> j.subject("customer-sub-1"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/orders/internal/9")
+                        .with(jwt()
+                                .authorities(new SimpleGrantedAuthority("ROLE_PAYMENT_SERVICE"))
+                                .jwt(j -> j.subject("payment-service-sa"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderNumber").value("QM-REST99"));
+    }
+
+    @Test
+    @DisplayName("GET /api/orders/my?status=CANCELLED filters orders by status")
+    void getMyOrders_withStatusFilter_callsFilteredServiceMethod() throws Exception {
+        OrderConfirmationResponse cancelled = new OrderConfirmationResponse(
+                12L,
+                "QM-CAN12",
+                "kc-user-123",
+                10L,
+                OrderStatus.CANCELLED,
+                PaymentStatus.PENDING,
+                new BigDecimal("10.00"),
+                new BigDecimal("2.99"),
+                new BigDecimal("12.99"),
+                42L,
+                List.of(),
+                LocalDateTime.now()
+        );
+        when(orderService.getOrdersByUserAndStatus("kc-user-123", OrderStatus.CANCELLED))
+                .thenReturn(List.of(cancelled));
+
+        mockMvc.perform(get("/api/orders/my")
+                        .param("status", "CANCELLED")
+                        .with(jwt().jwt(j -> j.subject("kc-user-123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].orderNumber").value("QM-CAN12"))
+                .andExpect(jsonPath("$[0].status").value("CANCELLED"));
     }
 }

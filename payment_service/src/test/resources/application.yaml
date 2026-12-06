@@ -1,0 +1,62 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:payment_test_db;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  flyway:
+    enabled: false
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8080/realms/quickmunch
+          jwk-set-uri: http://localhost:8080/realms/quickmunch/protocol/openid-connect/certs
+
+rabbitmq:
+  exchange:
+    payment: payment.exchange
+  queue:
+    payment-completed: payment-completed
+    payment-failed: payment-failed
+    payment-cancelled: payment-cancelled
+  routing-key:
+    payment-completed: payment.completed
+    payment-failed: payment.failed
+    payment-cancelled: payment.cancelled
+
+scheduling:
+  enabled: false
+
+outbox:
+  relay-interval-ms: 60000
+
+order-service:
+  base-url: http://localhost:8083
+
+sslcommerz:
+  store-id: test-store-id
+  store-password: test-store-password
+  sandbox: true
+  base-url: https://sandbox.sslcommerz.com
+  callback-base-url: http://localhost:8085
+  currency: BDT
+  connect-timeout-ms: 2000
+  read-timeout-ms: 5000
+
+payment:
+  session-reuse-window-minutes: 25
+  frontend:
+    success-url: http://localhost:5173/payment/success
+    fail-url: http://localhost:5173/payment/fail
+    cancel-url: http://localhost:5173/payment/cancel

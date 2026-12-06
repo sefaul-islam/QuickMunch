@@ -2,8 +2,7 @@ package com.example.notification_service.service;
 
 import com.example.notification_service.dto.DeliveryAddressDTO;
 import com.example.notification_service.dto.OrderEvent;
-import lombok.AllArgsConstructor;
-import lombok.RequiredArgsConstructor;
+import com.example.notification_service.dto.PaymentEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -18,77 +17,203 @@ public class NotificationService {
     }
 
     public void processOrderCreated(OrderEvent event) {
-        log.info("=== NEW ORDER NOTIFICATION ===");
-        log.info("Order Number: {}", event.orderNumber());
-        log.info("User ID: {}", event.userId());
-        log.info("Restaurant ID: {}", event.restaurantId());
-        log.info("User Email: {}", event.email());
-        log.info("Total Amount: ${}", event.totalAmount());
-        log.info("Delivery Address: {}", event.deliveryAddress());
-        log.info("Status: {}", event.status());
-        String subject = "QuickMunch Order Confirmed - " + event.orderNumber();
+        log.info("=== NEW ORDER NOTIFICATION === order={} user={}", event.orderNumber(), event.userId());
+        if (isBlank(event.email())) {
+            log.warn("Skipping ORDER_CREATED email for order {}: recipient email is missing", event.orderNumber());
+            return;
+        }
 
+        String subject = "QuickMunch Order Placed - " + event.orderNumber();
         DeliveryAddressDTO address = event.deliveryAddress();
 
+        String deliverySection = address == null ? "" : """
+
+                Delivery Details
+                ----------------
+                Recipient: %s
+                Phone Number: %s
+                Street: %s
+                City: %s
+                Postal Code: %s
+                """.formatted(
+                nullSafe(address.recipientName()),
+                nullSafe(address.recipientPhoneNumber()),
+                nullSafe(address.street()),
+                nullSafe(address.city()),
+                nullSafe(address.postalCode())
+        );
+
         String body = """
-        Hello,
+                Hello,
 
-        Thank you for ordering from QuickMunch!
+                Thank you for ordering from QuickMunch!
 
-        Your order has been successfully created.
+                Your order has been successfully created.
 
-        Order Details
-        -------------
-        Order Number: %s
-        Restaurant ID: %s
-        Status: %s
-        Total Amount: %s
+                Order Details
+                -------------
+                Order Number: %s
+                Restaurant ID: %s
+                Status: %s
+                Total Amount: %s
+                %s
+                We will notify you when your order status changes.
 
-        Delivery Details
-        ----------------
-        Recipient: %s
-        Phone Number: %s
-        Street: %s
-        City: %s
-        Postal Code: %s
+                Thank you for using QuickMunch!
 
-        We will notify you when your order status changes.
-
-        Thank you for using QuickMunch!
-
-        QuickMunch Team
-        """.formatted(
+                QuickMunch Team
+                """.formatted(
                 event.orderNumber(),
                 event.restaurantId(),
                 event.status(),
                 event.totalAmount(),
-                address.recipientName(),
-                address.recipientPhoneNumber(),
-                address.street(),
-                address.city(),
-                address.postalCode()
+                deliverySection
         );
-        emailService.sendEmail(
-                event.email(),
-                subject,
-                body
-        );
+
+        emailService.sendEmail(event.email(), subject, body);
     }
 
     public void processOrderStatusUpdated(OrderEvent event) {
-        log.info("=== ORDER STATUS UPDATE NOTIFICATION ===");
-        log.info("Order Number: {}", event.orderNumber());
-        log.info("New Status: {}", event.status());
-        log.info("User ID: {}", event.userId());
-        // TODO: Send status update notification to customer
+        log.info("=== ORDER STATUS UPDATE NOTIFICATION === order={} status={}", event.orderNumber(), event.status());
+        if (isBlank(event.email())) {
+            log.warn("Skipping ORDER_STATUS_UPDATED email for order {}: recipient email is missing", event.orderNumber());
+            return;
+        }
+
+        String subject = "QuickMunch Order Update (" + event.status() + ") - " + event.orderNumber();
+        String body = """
+                Hello,
+
+                Your QuickMunch order status has been updated.
+
+                Order Details
+                -------------
+                Order Number: %s
+                New Status: %s
+                Total Amount: %s
+
+                Thank you for ordering with QuickMunch!
+
+                QuickMunch Team
+                """.formatted(
+                event.orderNumber(),
+                event.status(),
+                event.totalAmount()
+        );
+
+        emailService.sendEmail(event.email(), subject, body);
     }
 
     public void processOrderCancelled(OrderEvent event) {
-        log.info("=== ORDER CANCELLED NOTIFICATION ===");
-        log.info("Order Number: {}", event.orderNumber());
-        log.info("User ID: {}", event.userId());
-        log.info("Restaurant ID: {}", event.restaurantId());
-        log.info("Refund Amount: ${}", event.totalAmount());
-        // TODO: Send cancellation notification to customer and restaurant
+        log.info("=== ORDER CANCELLED NOTIFICATION === order={} user={}", event.orderNumber(), event.userId());
+        if (isBlank(event.email())) {
+            log.warn("Skipping ORDER_CANCELLED email for order {}: recipient email is missing", event.orderNumber());
+            return;
+        }
+
+        String subject = "QuickMunch Order Cancelled - " + event.orderNumber();
+        String body = """
+                Hello,
+
+                Your QuickMunch order has been cancelled.
+
+                Order Details
+                -------------
+                Order Number: %s
+                Restaurant ID: %s
+                Order Amount: %s
+
+                If you already completed an online payment for this order, please contact support if a refund is required.
+
+                QuickMunch Team
+                """.formatted(
+                event.orderNumber(),
+                event.restaurantId(),
+                event.totalAmount()
+        );
+
+        emailService.sendEmail(event.email(), subject, body);
+    }
+
+    public void processPaymentCompleted(PaymentEvent event) {
+        log.info("=== PAYMENT COMPLETED NOTIFICATION === order={} tranId={} amount={} {}",
+                event.orderNumber(), event.tranId(), event.amount(), event.currency());
+        if (isBlank(event.customerEmail())) {
+            log.warn("Skipping PAYMENT_COMPLETED email for order {} (tranId={}): customerEmail is missing",
+                    event.orderNumber(), event.tranId());
+            return;
+        }
+
+        String subject = "QuickMunch Payment Receipt - " + event.orderNumber();
+        String body = """
+                Hello,
+
+                Your online payment has been verified and completed!
+
+                Payment Receipt
+                ---------------
+                Order Number: %s
+                Transaction ID: %s
+                Amount Paid: %s %s
+                Status: %s
+
+                Thank you for ordering with QuickMunch!
+
+                QuickMunch Team
+                """.formatted(
+                event.orderNumber(),
+                event.tranId(),
+                event.amount(),
+                nullSafe(event.currency()),
+                event.status()
+        );
+
+        emailService.sendEmail(event.customerEmail(), subject, body);
+    }
+
+    public void processPaymentFailed(PaymentEvent event) {
+        log.info("=== PAYMENT FAILED NOTIFICATION === order={} tranId={} reason={}",
+                event.orderNumber(), event.tranId(), event.failureReason());
+        if (isBlank(event.customerEmail())) {
+            log.warn("Skipping PAYMENT_FAILED email for order {} (tranId={}): customerEmail is missing",
+                    event.orderNumber(), event.tranId());
+            return;
+        }
+
+        String reason = isBlank(event.failureReason()) ? "Payment was not completed by the gateway" : event.failureReason();
+        String subject = "QuickMunch Payment Failed - " + event.orderNumber();
+        String body = """
+                Hello,
+
+                We could not complete your payment for order %s.
+
+                Payment Details
+                ---------------
+                Order Number: %s
+                Transaction ID: %s
+                Amount: %s %s
+                Reason: %s
+
+                You can retry payment anytime from your QuickMunch customer dashboard.
+
+                QuickMunch Team
+                """.formatted(
+                event.orderNumber(),
+                event.orderNumber(),
+                event.tranId(),
+                event.amount(),
+                nullSafe(event.currency()),
+                reason
+        );
+
+        emailService.sendEmail(event.customerEmail(), subject, body);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String nullSafe(String value) {
+        return value == null ? "" : value;
     }
 }

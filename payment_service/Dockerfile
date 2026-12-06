@@ -47,6 +47,6 @@ COPY --from=builder --chown=app:app /app/extracted/snapshot-dependencies/ ./
 COPY --from=builder --chown=app:app /app/extracted/application/ ./
 
 USER app
-EXPOSE 8080
+EXPOSE 8085
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

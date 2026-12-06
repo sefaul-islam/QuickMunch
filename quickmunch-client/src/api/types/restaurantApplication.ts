@@ -8,6 +8,8 @@ export interface SubmitRestaurantApplicationRequest {
   email: string;
   cuisineType: string;
   logoObjectKey?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface UpdateApplicationStatusRequest {
@@ -21,6 +23,8 @@ export interface RestaurantApplicationResponse {
   restaurantName: string;
   description: string | null;
   address: string;
+  latitude?: number | null;
+  longitude?: number | null;
   contactNumber: string;
   email: string;
   cuisineType: string;
